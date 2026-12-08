@@ -1,0 +1,260 @@
+/* Teleprompter overlay. Builder C. System fonts only: must work with no network.
+   White on black; gold only for the reading line and active states. */
+.tp-overlay {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0;
+  z-index: 2147483000;
+  background: #000; color: #fff;
+  font-family: -apple-system, system-ui, "Helvetica Neue", Arial, sans-serif;
+  overflow: hidden;
+  -webkit-user-select: none; user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  outline: none;
+  touch-action: none;
+  cursor: pointer;
+}
+.tp-inset-probe {
+  position: absolute; visibility: hidden; pointer-events: none; width: 0; height: 0;
+  padding-top: env(safe-area-inset-top, 0px); padding-right: env(safe-area-inset-right, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px);
+}
+.tp-stage {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  overflow: hidden;
+}
+.tp-text {
+  position: absolute; top: 0; left: 0; right: 0;
+  transform-origin: 50% 0;
+  will-change: transform;
+  font-weight: 700; line-height: 1.35;
+  letter-spacing: 0.005em;
+  -webkit-font-smoothing: antialiased;
+}
+.tp-body {
+  box-sizing: border-box;
+  margin: 0 auto; max-width: 1100px;
+  padding-left: 6vw; padding-right: 6vw;
+  text-align: left;
+  overflow-wrap: break-word; word-wrap: break-word;
+}
+.tp-overlay[data-margin="1"]:not(.tp-near) .tp-body { padding-left: 16vw; padding-right: 16vw; }
+.tp-overlay[data-margin="2"]:not(.tp-near) .tp-body { padding-left: 26vw; padding-right: 26vw; }
+.tp-near .tp-body { max-width: none; padding-left: 26px; padding-right: 26px; }
+.tp-near .tp-tick { width: 14px; }
+.tp-p { margin: 0 0 0.45em 0; }
+.tp-gap { height: 0.9em; }
+.tp-label {
+  margin: 0.6em 0 0.5em 0;
+  font-size: 18px; line-height: 1.2; font-weight: 700;
+  letter-spacing: 0.14em; text-transform: uppercase;
+  color: #8f98a8;
+}
+.tp-tablet .tp-label { font-size: 22px; }
+
+/* Reading line and dimming: text more than a line away from it sits under a dark veil */
+.tp-dim {
+  position: absolute; left: 0; right: 0;
+  background-color: transparent;
+  pointer-events: none;
+}
+.tp-dim-top { top: 0; }
+.tp-dim-bot { bottom: 0; }
+.tp-guide {
+  position: absolute; left: 0; right: 0; top: 33%;
+  height: 0; pointer-events: none;
+}
+.tp-tick {
+  position: absolute; top: -1.5px; width: 22px; height: 3px;
+  background: #D79E39; border-radius: 2px;
+}
+.tp-tick-l { left: 0; }
+.tp-tick-r { right: 0; }
+.tp-noline .tp-dim, .tp-noline .tp-guide { display: none; }
+/* Near lens: the block's top and bottom edges fade instead of slicing a line */
+.tp-near .tp-stage {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 9%, #000 91%, transparent 100%);
+}
+.tp-stepmode .tp-speedgroup { display: none; }
+
+/* Big messages */
+.tp-hint {
+  position: absolute; left: 50%; top: 9%;
+  transform: translateX(-50%);
+  max-width: 88%; text-align: center;
+  padding: 14px 26px; border-radius: 6px;
+  background: rgba(0,0,0,0.82);
+  border: 1px solid #3a4660;
+  color: #fff; font-size: 28px; font-weight: 800; line-height: 1.2;
+  pointer-events: none;
+}
+.tp-near[data-cam="top"] .tp-hint { top: auto; bottom: 34%; }
+.tp-hint[hidden] { display: none; }
+.tp-count {
+  position: absolute; left: 50%; top: 16%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  font-size: 160px; font-weight: 900; line-height: 1;
+  color: #fff; text-shadow: 0 0 24px #000, 0 0 6px #000;
+  pointer-events: none;
+}
+.tp-count[hidden] { display: none; }
+.tp-count.tp-pop { animation: tp-pop 0.8s ease-out; }
+@keyframes tp-pop {
+  0% { opacity: 0.3; }
+  30% { opacity: 1; }
+  100% { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tp-count.tp-pop { animation: none; }
+}
+
+/* Quiet clock in a corner away from the words */
+.tp-clock {
+  position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); top: calc(10px + env(safe-area-inset-top, 0px));
+  font-size: 16px; font-weight: 700; color: #b3bbc8;
+  font-variant-numeric: tabular-nums; white-space: pre;
+  padding: 3px 8px; border-radius: 4px; background: rgba(0,0,0,0.88);
+  pointer-events: none;
+}
+.tp-clock[hidden] { display: none; }
+.tp-near[data-cam="right"] .tp-clock { right: auto; left: calc(14px + env(safe-area-inset-left, 0px)); }
+.tp-near[data-cam="top"]:not(.tp-tablet) .tp-clock { top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.tp-near[data-cam="top"]:not(.tp-tablet).tp-controls-on .tp-clock { display: none; }
+
+/* Control bar */
+.tp-bar {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+  gap: 8px 14px;
+  padding: 10px 12px;
+  padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  padding-left: calc(12px + env(safe-area-inset-left, 0px));
+  padding-right: calc(12px + env(safe-area-inset-right, 0px));
+  background: #06090f;
+  border-top: 1px solid #1c2740;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 0.18s ease, visibility 0s linear 0.18s;
+  touch-action: manipulation;
+  cursor: default;
+}
+.tp-bar.tp-show {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transition: none;
+}
+.tp-group { display: flex; align-items: center; gap: 6px; }
+.tp-btn {
+  box-sizing: border-box;
+  min-height: 52px; min-width: 52px; padding: 0 16px;
+  border: 1px solid #2f3d5c; border-radius: 6px;
+  background: #0f1626; color: #fff;
+  font: inherit; font-size: 17px; font-weight: 700;
+  cursor: pointer; touch-action: manipulation;
+  -webkit-appearance: none; appearance: none;
+}
+.tp-btn:active { background: #1a2640; }
+.tp-btn:focus { outline: none; }
+.tp-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.tp-btn[aria-pressed="true"] { background: #D79E39; color: #041E42; border-color: #D79E39; }
+.tp-btn-icon { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: 52px; }
+.tp-val {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 92px; line-height: 1.1;
+}
+.tp-val-main { font-size: 22px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; }
+.tp-val-sub { font-size: 16px; font-weight: 600; color: #b3bbc8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tp-note {
+  flex-basis: 100%; text-align: center;
+  font-size: 16px; font-weight: 600; color: #c9d0db;
+}
+.tp-note.tp-note-warn { color: #fff; font-weight: 800; }
+.tp-note[hidden] { display: none; }
+
+/* Sections strip: first row of the bar */
+.tp-sections {
+  flex-basis: 100%;
+  display: flex; align-items: center; gap: 8px;
+  overflow-x: auto; -webkit-overflow-scrolling: touch;
+  white-space: nowrap; touch-action: pan-x;
+  scrollbar-width: none;
+}
+.tp-sections::-webkit-scrollbar { display: none; }
+.tp-sections > :first-child { margin-left: auto; }
+.tp-sections > :last-child { margin-right: auto; }
+.tp-sections-title { font-size: 16px; font-weight: 700; color: #8f98a8; flex: 0 0 auto; padding-right: 4px; }
+.tp-chip {
+  min-height: 44px; min-width: 44px; padding: 0 14px;
+  font-size: 16px; flex: 0 0 auto;
+  max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
+/* Done */
+.tp-done {
+  position: absolute; left: 50%; bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 16px 24px 18px; border-radius: 8px;
+  background: #0b111c; border: 1px solid #2f3d5c;
+  cursor: default;
+}
+.tp-done[hidden] { display: none; }
+.tp-done-title { font-size: 32px; font-weight: 900; color: #fff; }
+
+/* Settings sheet */
+.tp-scrim {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0;
+  background: rgba(0,0,0,0.6);
+  display: flex; align-items: center; justify-content: center;
+  cursor: default;
+}
+.tp-scrim[hidden] { display: none; }
+.tp-sheet {
+  box-sizing: border-box;
+  width: 620px; max-width: 94%; max-height: 90%;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 0 20px 18px;
+  background: #0b111c; color: #fff;
+  border: 1px solid #2f3d5c; border-radius: 10px;
+  -webkit-user-select: none; user-select: none;
+}
+.tp-sheet-head {
+  position: -webkit-sticky; position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 12px 0; background: #0b111c;
+}
+.tp-sheet-title { font-size: 20px; font-weight: 800; }
+.tp-row { padding: 12px 0; border-top: 1px solid #1c2740; }
+.tp-row-label { font-size: 16px; font-weight: 700; color: #c9d0db; margin-bottom: 8px; }
+.tp-row-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tp-row-ctl .tp-btn { min-height: 44px; font-size: 16px; }
+.tp-row-sub { font-size: 16px; color: #b3bbc8; margin-top: 8px; line-height: 1.35; }
+.tp-row-warn { font-size: 16px; color: #fff; font-weight: 800; margin-top: 6px; }
+.tp-row-warn[hidden] { display: none; }
+.tp-stepper { display: flex; align-items: center; gap: 6px; }
+.tp-step-val {
+  min-width: 64px; text-align: center;
+  font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums;
+}
+.tp-inline-label { font-size: 16px; color: #b3bbc8; margin: 0 2px 0 10px; }
+.tp-keys { font-size: 16px; color: #b3bbc8; line-height: 1.4; padding-top: 12px; border-top: 1px solid #1c2740; }
+
+.tp-video {
+  position: absolute; left: 0; top: 0; width: 2px; height: 2px;
+  opacity: 0.01; pointer-events: none;
+}
+@media (max-width: 600px) {
+  .tp-tick { width: 12px; }
+  .tp-hint { font-size: 22px; padding: 12px 18px; }
+  .tp-btn { padding: 0 12px; font-size: 16px; }
+  .tp-bar { gap: 8px 10px; }
+  .tp-val { min-width: 84px; }
+  .tp-scrim { align-items: flex-end; }
+  .tp-sheet {
+    width: 100%; max-width: 100%; max-height: 88%;
+    border-radius: 12px 12px 0 0; border-bottom: 0;
+    padding: 0 14px calc(14px + env(safe-area-inset-bottom, 0px));
+  }
+  .tp-inline-label { margin-left: 0; flex-basis: 100%; }
+}

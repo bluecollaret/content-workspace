@@ -1,0 +1,417 @@
+/* Blue Collar Content Workspace: BC global, util, store (local first, then synced), actions registry. */
+(function () {
+  'use strict';
+  var BC = window.BC = window.BC || {};
+
+  var NOTES_KEY = 'bcws.notes.v1';
+  var DIRTY_KEY = 'bcws.dirty.v1';
+  var SETTINGS_KEY = 'bcws.settings.v1';
+  var SHELVES = ['thoughts', 'outlines', 'scripts'];
+
+  function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+  function parse(s, fallback) { try { var v = JSON.parse(s); return v == null ? fallback : v; } catch (e) { return fallback; } }
+
+  /* ---------- capabilities ---------- */
+  var capMemo = {};
+  BC.cap = function (name) {
+    if (!window.claude || typeof window.claude.use !== 'function') return Promise.resolve(null);
+    if (!capMemo[name]) {
+      var p = new Promise(function (resolve) {
+        try {
+          Promise.resolve(window.claude.use(name)).then(function (v) { resolve(v || null); }, function () { resolve(null); });
+        } catch (e) { resolve(null); }
+      });
+      capMemo[name] = p;
+      p.then(function (v) { if (!v && capMemo[name] === p) delete capMemo[name]; });
+    }
+    return capMemo[name];
+  };
+
+  /* ---------- util ---------- */
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  BC.util = {
+    title: function (note) {
+      var text = note && typeof note.text === 'string' ? note.text : (typeof note === 'string' ? note : '');
+      var lines = text.split(/\r?\n/);
+      for (var i = 0; i < lines.length; i++) {
+        var t = lines[i].trim();
+        if (t) {
+          t = t.replace(/^#+\s+/, '').trim() || t;
+          return t.length > 80 ? t.slice(0, 80) : t;
+        }
+      }
+      return 'New note';
+    },
+    hash: function (str) {
+      str = String(str == null ? '' : str);
+      var h = 5381;
+      for (var i = 0; i < str.length; i++) { h = (((h << 5) + h) + str.charCodeAt(i)) | 0; }
+      return (h >>> 0).toString(36);
+    },
+    fmtDate: function (ms) {
+      var d = new Date(ms), now = new Date();
+      if (isNaN(d.getTime())) return '';
+      var startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      var startD = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      if (startD === startToday) {
+        var h = d.getHours(), m = d.getMinutes();
+        var ap = h >= 12 ? 'PM' : 'AM';
+        h = h % 12; if (h === 0) h = 12;
+        return h + ':' + (m < 10 ? '0' : '') + m + ' ' + ap;
+      }
+      var diffDays = Math.round((startToday - startD) / 86400000);
+      if (diffDays > 0 && diffDays < 7) return DAYS[d.getDay()];
+      return MONTHS[d.getMonth()] + ' ' + d.getDate();
+    }
+  };
+
+  /* ---------- store ---------- */
+  var SYNCED_KEY = 'bcws.synced.v1';
+  var CONFLICT_KEY = 'bcws.conflicts.v1';
+  var notes = [];
+  var byId = {};
+  var dirty = {};          // ids with local changes not yet confirmed in the database
+  var synced = {};         // id -> hash of text at last confirmed write or accepted remote (kept out of the note doc)
+  var conflicts = {};      // "id:hash" of remote versions already saved as "(other copy)"
+  var sessionNew = {}, hadText = {}, inflight = {}, inflightHash = {};
+  var listeners = [];
+  var db = null;
+  var offline = false, readOnly = false, listenerDead = false;
+  var timers = {}, chains = {}, revs = {};
+  var retryTimer = null;
+  var firstSnapshot = true;
+
+  function normalize(n) {
+    if (!n || typeof n !== 'object' || !n.id) return null;
+    return {
+      id: String(n.id),
+      shelf: SHELVES.indexOf(n.shelf) >= 0 ? n.shelf : 'thoughts',
+      text: typeof n.text === 'string' ? n.text : '',
+      createdAt: Number(n.createdAt) || Date.now(),
+      updatedAt: Number(n.updatedAt) || Number(n.createdAt) || Date.now(),
+      origin: n.origin ? JSON.parse(JSON.stringify(n.origin)) : null,
+      notion: n.notion ? JSON.parse(JSON.stringify(n.notion)) : null,
+      deleted: !!n.deleted
+    };
+  }
+  function sig(n) { return [n.shelf, n.text, n.deleted ? 1 : 0, JSON.stringify(n.notion || null), JSON.stringify(n.origin || null)].join('\u0001'); }
+  function rebuildIndex() { byId = {}; for (var i = 0; i < notes.length; i++) byId[notes[i].id] = notes[i]; }
+
+  function loadLocal() {
+    var arr = parse(lsGet(NOTES_KEY), []);
+    notes = [];
+    if (Array.isArray(arr)) {
+      for (var i = 0; i < arr.length; i++) { var n = normalize(arr[i]); if (n) notes.push(n); }
+    }
+    rebuildIndex();
+    var d = parse(lsGet(DIRTY_KEY), []);
+    dirty = {};
+    if (Array.isArray(d)) d.forEach(function (id) { dirty[id] = true; });
+    var sy = parse(lsGet(SYNCED_KEY), {});
+    synced = sy && typeof sy === 'object' && !Array.isArray(sy) ? sy : {};
+    var cf = parse(lsGet(CONFLICT_KEY), []);
+    conflicts = {};
+    if (Array.isArray(cf)) cf.forEach(function (k) { conflicts[k] = true; });
+  }
+  function persist() { lsSet(NOTES_KEY, JSON.stringify(notes)); }
+  function persistDirty() { lsSet(DIRTY_KEY, JSON.stringify(Object.keys(dirty))); }
+  function persistSynced() { lsSet(SYNCED_KEY, JSON.stringify(synced)); }
+  function persistConflicts() { lsSet(CONFLICT_KEY, JSON.stringify(Object.keys(conflicts))); }
+  function emit() {
+    listeners.slice().forEach(function (fn) { try { fn(); } catch (e) { if (window.console) console.error(e); } });
+  }
+  function newId() { return 'n' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function live() { return notes.filter(function (n) { return !n.deleted; }); }
+  function errCode(e) { return e && (e.code || (e.error && e.error.code)) || ''; }
+
+  /* ---------- sync ---------- */
+  var settings = parse(lsGet(SETTINGS_KEY), {});
+  if (!settings || typeof settings !== 'object' || Array.isArray(settings)) settings = {};
+  var settingsDirty = false;
+  var settingsTimer = null;
+
+  function canWrite() { return !!db && !readOnly; }
+  function hasDirty() { return Object.keys(dirty).length > 0 || settingsDirty; }
+
+  function ensureRetry() {
+    if (retryTimer || !canWrite()) return;
+    retryTimer = setInterval(function () {
+      if (!hasDirty() || !canWrite()) { clearInterval(retryTimer); retryTimer = null; return; }
+      flushAll();
+    }, 30000);
+  }
+  function flushAll() {
+    Object.keys(dirty).forEach(function (id) { flush(id); });
+    if (settingsDirty) flushSettings();
+  }
+  function markDirty(id) {
+    dirty[id] = true;
+    revs[id] = (revs[id] || 0) + 1;
+    persistDirty();
+    schedule(id);
+  }
+  function schedule(id) {
+    if (!canWrite()) return;
+    clearTimeout(timers[id]);
+    timers[id] = setTimeout(function () { delete timers[id]; flush(id); }, 1500);
+    ensureRetry();
+  }
+  function writeFailed(e) {
+    if (errCode(e) === 'invalid_argument') { readOnly = true; if (retryTimer) { clearInterval(retryTimer); retryTimer = null; } }
+    else { offline = true; ensureRetry(); }
+    emit();
+  }
+  function flush(id) {
+    if (!canWrite() || !dirty[id]) return Promise.resolve();
+    chains[id] = (chains[id] || Promise.resolve()).then(function () {
+      if (!canWrite() || !dirty[id]) return;
+      var n = byId[id];
+      if (!n) { delete dirty[id]; persistDirty(); return; }
+      var rev = revs[id] || 0;
+      var copy = JSON.parse(JSON.stringify(n));
+      var h = BC.util.hash(copy.text);
+      inflight[id] = true; inflightHash[id] = h;
+      var p;
+      try { p = Promise.resolve(db.collection('notes').doc(id).set(copy)); } catch (e) { p = Promise.reject(e); }
+      return p.then(function () {
+        inflight[id] = false;
+        synced[id] = h; persistSynced();
+        if ((revs[id] || 0) === rev) { delete dirty[id]; persistDirty(); }
+        var was = offline;
+        offline = false;
+        if (was || !hasDirty()) emit();
+      }, function (e) {
+        inflight[id] = false;
+        writeFailed(e);
+      });
+    });
+    return chains[id];
+  }
+
+  function docData(d) {
+    if (!d) return null;
+    var data = typeof d.data === 'function' ? d.data() : d;
+    if (!data || typeof data !== 'object') return null;
+    if (!data.id && d.id) { data = Object.assign({}, data, { id: d.id }); }
+    return data;
+  }
+  function snapDocs(snap) {
+    var out = [];
+    if (!snap) return out;
+    if (Array.isArray(snap.docs)) return snap.docs;
+    if (typeof snap.forEach === 'function') { snap.forEach(function (d) { out.push(d); }); return out; }
+    if (Array.isArray(snap)) return snap;
+    return out;
+  }
+  function addConflictCopy(remote, rh) {
+    var key = remote.id + ':' + rh;
+    if (conflicts[key]) return false;
+    conflicts[key] = true; persistConflicts();
+    var lines = remote.text.split(/\r?\n/), i = 0;
+    while (i < lines.length && !lines[i].trim()) i++;
+    var rest = lines.slice(i + 1).join('\n');
+    var text = BC.util.title(remote) + ' (other copy)' + (rest ? '\n' + rest : '');
+    var now = Date.now();
+    var c = { id: newId(), shelf: remote.shelf, text: text, createdAt: now, updatedAt: now, origin: null, notion: null, deleted: false };
+    notes.push(c); byId[c.id] = c; hadText[c.id] = true;
+    persist(); markDirty(c.id);
+    return true;
+  }
+  function handleSnapshot(snap) {
+    var changed = false, seen = {};
+    snapDocs(snap).forEach(function (d) {
+      if (d && d.metadata && d.metadata.hasPendingWrites) return;
+      if (d && d.exists === false) return;
+      var remote = normalize(docData(d));
+      if (!remote) return;
+      var id = remote.id, rh = BC.util.hash(remote.text);
+      seen[id] = true;
+      var local = byId[id];
+      if (!local) { notes.push(remote); byId[id] = remote; synced[id] = rh; changed = true; return; }
+      if (dirty[id]) {
+        if (remote.deleted) return;                       // a local edit is never overridden by a remote delete
+        if (remote.text === local.text) { synced[id] = rh; return; }
+        if (rh === synced[id] || rh === inflightHash[id]) return;   // an echo of a version we already know
+        if (addConflictCopy(remote, rh)) changed = true;  // keep both copies; local stays dirty and will push
+        return;
+      }
+      if (sig(remote) === sig(local)) { synced[id] = rh; return; }
+      if (remote.updatedAt < local.updatedAt) return;
+      notes[notes.indexOf(local)] = remote; byId[id] = remote; synced[id] = rh;
+      changed = true;
+    });
+    if (firstSnapshot) {
+      firstSnapshot = false;
+      notes.forEach(function (n) { if (!seen[n.id] && !dirty[n.id]) { dirty[n.id] = true; revs[n.id] = (revs[n.id] || 0) + 1; } });
+      persistDirty();
+      Object.keys(dirty).forEach(function (id) { schedule(id); });
+    }
+    persistSynced();
+    if (changed) persist();
+    emit();
+  }
+
+  function startSync() {
+    BC.cap('db').then(function (d) {
+      if (!d) return;
+      try {
+        db = d;
+        db.collection('notes').onSnapshot(handleSnapshot, function () { listenerDead = true; emit(); });
+        try {
+          db.doc('settings/main').onSnapshot(handleSettingsSnapshot, function () { /* settings stay local */ });
+          if (settingsDirty) scheduleSettings();
+        } catch (e2) { /* settings stay local */ }
+        emit();
+      } catch (e) { db = null; }
+    });
+    try {
+      window.addEventListener('online', function () { offline = false; flushAll(); emit(); });
+      window.addEventListener('offline', function () { emit(); });
+    } catch (e3) { /* ignore */ }
+  }
+
+  /* ---------- settings ---------- */
+  function scheduleSettings() {
+    if (!canWrite()) return;
+    clearTimeout(settingsTimer);
+    settingsTimer = setTimeout(flushSettings, 1500);
+    ensureRetry();
+  }
+  function flushSettings() {
+    if (!canWrite() || !settingsDirty) return;
+    var copy = JSON.parse(JSON.stringify(settings));
+    var p;
+    try { p = Promise.resolve(db.doc('settings/main').set(copy)); } catch (e) { p = Promise.reject(e); }
+    p.then(function () {
+      if (JSON.stringify(settings) === JSON.stringify(copy)) settingsDirty = false;
+    }, writeFailed);
+  }
+  function handleSettingsSnapshot(snap) {
+    if (settingsDirty) return;
+    if (snap && snap.metadata && snap.metadata.hasPendingWrites) return;
+    if (snap && snap.exists === false) return;
+    var data = docData(snap);
+    if (!data) return;
+    var changed = false;
+    Object.keys(data).forEach(function (k) {
+      if (JSON.stringify(settings[k]) !== JSON.stringify(data[k])) { settings[k] = JSON.parse(JSON.stringify(data[k])); changed = true; }
+    });
+    if (changed) { lsSet(SETTINGS_KEY, JSON.stringify(settings)); emit(); }
+  }
+
+  /* ---------- public store ---------- */
+  loadLocal();
+
+  BC.store = {
+    ready: Promise.resolve(),
+    list: function (shelf) {
+      return live().filter(function (n) { return n.shelf === shelf; }).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+    },
+    all: function () { return live(); },
+    get: function (id) { return byId[id] || null; },
+    create: function (o) {
+      o = o || {};
+      var now = Date.now();
+      var n = {
+        id: newId(),
+        shelf: SHELVES.indexOf(o.shelf) >= 0 ? o.shelf : 'thoughts',
+        text: typeof o.text === 'string' ? o.text : '',
+        createdAt: now, updatedAt: now,
+        origin: o.origin || null, notion: null, deleted: false
+      };
+      notes.push(n); byId[n.id] = n;
+      sessionNew[n.id] = true;
+      if (n.text.trim()) hadText[n.id] = true;
+      persist(); markDirty(n.id); emit();
+      return n;
+    },
+    update: function (id, patch) {
+      var n = byId[id];
+      if (!n || !patch) return n || null;
+      var keys = Object.keys(patch);
+      var onlyNotion = keys.length > 0 && keys.every(function (k) { return k === 'notion'; });
+      keys.forEach(function (k) {
+        if (k === 'id' || k === 'createdAt') return;
+        n[k] = patch[k];
+      });
+      if (typeof patch.text === 'string' && patch.text.trim()) hadText[id] = true;
+      if (!onlyNotion) n.updatedAt = Math.max(Date.now(), n.updatedAt + 1);
+      persist(); markDirty(id); emit();
+      return n;
+    },
+    remove: function (id) {
+      var n = byId[id];
+      if (!n) return function () {};
+      n.deleted = true;
+      n.updatedAt = Math.max(Date.now(), n.updatedAt + 1);
+      persist(); markDirty(id); emit();
+      return function () {
+        var m = byId[id];
+        if (!m) return;
+        m.deleted = false;
+        m.updatedAt = Math.max(Date.now(), m.updatedAt + 1);
+        persist(); markDirty(id); emit();
+      };
+    },
+    /* Quiet removal only for a note made this session that never had text and never reached the database. */
+    discard: function (id) {
+      var n = byId[id];
+      if (!n) return;
+      if (sessionNew[id] && !hadText[id] && !synced[id] && !inflight[id] && !n.deleted) {
+        notes.splice(notes.indexOf(n), 1); delete byId[id];
+        delete dirty[id]; clearTimeout(timers[id]); delete timers[id];
+        persist(); persistDirty(); emit();
+      } else { BC.store.remove(id); }
+    },
+    on: function (fn) {
+      listeners.push(fn);
+      return function () { var i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+    },
+    syncState: function () {
+      if (!db || readOnly) return 'local';
+      var off = false;
+      try { off = navigator.onLine === false; } catch (e) { off = false; }
+      if (listenerDead || offline || off) return 'offline';
+      if (hasDirty()) return 'saving';
+      return 'synced';
+    },
+    settings: {
+      get: function (key) { return settings[key]; },
+      set: function (key, value) {
+        if (value === undefined) delete settings[key]; else settings[key] = value;
+        lsSet(SETTINGS_KEY, JSON.stringify(settings));
+        settingsDirty = true;
+        scheduleSettings();
+        emit();
+      }
+    }
+  };
+
+  /* ---------- actions registry ---------- */
+  var acts = [];
+  var actListeners = [];
+  var actSeq = 0;
+  BC.actions = {
+    register: function (def) {
+      if (!def || !def.id) return;
+      for (var i = 0; i < acts.length; i++) { if (acts[i].id === def.id) { acts.splice(i, 1); break; } }
+      def._seq = actSeq++;
+      acts.push(def);
+      acts.sort(function (a, b) {
+        var ao = a.order == null ? 100 : a.order, bo = b.order == null ? 100 : b.order;
+        return ao - bo || a._seq - b._seq;
+      });
+      actListeners.slice().forEach(function (fn) { try { fn(); } catch (e) { if (window.console) console.error(e); } });
+    },
+    list: function () { return acts.slice(); },
+    on: function (fn) {
+      actListeners.push(fn);
+      return function () { var i = actListeners.indexOf(fn); if (i >= 0) actListeners.splice(i, 1); };
+    }
+  };
+
+  BC.ui = BC.ui || {};
+  startSync();
+})();

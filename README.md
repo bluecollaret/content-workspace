@@ -1,4 +1,4 @@
-# Blue Collar content workspace (iPhone and iPad app)
+# BCET Workspace (iPhone and iPad app)
 
 A plain notes app for planning videos: Thoughts, Outlines, Scripts, a teleprompter, and a mic that types what you say. The whole app is the web app in `www/`. This repo wraps it as an iPhone and iPad app with Capacitor so it can go to TestFlight.
 
@@ -16,6 +16,8 @@ Then in Xcode:
    - `NSSpeechRecognitionUsageDescription`: "Your speech is turned into text in your note."
 3. App icon: drag `www/icon-512.png` (or a 1024 version) into `Assets.xcassets/AppIcon`.
 4. Set devices to iPhone and iPad. Run on a device, then **Product > Archive** and upload to TestFlight.
+
+The name under the icon should read **BCET Workspace**: if the `ios/` project was generated before the rename, set **Display Name** on the App target (General tab) by hand.
 
 After pulling new changes: `npx cap sync ios`, then build again.
 

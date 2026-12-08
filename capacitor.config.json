@@ -1,6 +1,9 @@
 {
   "appId": "com.bluecollaret.contentworkspace",
-  "appName": "Workspace",
+  "appName": "BCET Workspace",
   "webDir": "www",
-  "ios": { "contentInset": "never", "scrollEnabled": false }
+  "ios": {
+    "contentInset": "never",
+    "scrollEnabled": false
+  }
 }

@@ -235,10 +235,18 @@
   var STORY_PARTS = { before: "before", wall: "the wall", turn: "the turn", after: "after" };
   var LINKS = { challenges: true, supports: true, next: true };
 
-  // Does this line open with one of his bridges into the part before it?
-  var BRIDGE_START = /^(but|because|so|also|instead|one more thing|oh and|plus|however|except|then|next|finally|first|second|third|fourth|fifth|last|after|until|now|therefore|that's why|that is why|that's when|which means|the reason|the problem|the thing is|here's|to wrap|and that's|and then|or)\b/i;
+  // Does this line open with one of his bridges into the part before it? His notes come from the
+  // iPhone, so curly apostrophes count ("Here’s", "That’s why"), and so do his signposts ("Option
+  // two", "Number 3", "Focus number one", "Reason number three", "The second thing", "Overall"),
+  // with or without a leading "And". (Found by the bench, 2026-12-08: 41 of 245 bridge marks on
+  // its dev answers sat in front of a bridge he had already written.)
+  var NUMBER_WORD = "(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d+)";
+  var BRIDGE_START = new RegExp("^(?:and\\s+)?(?:but|because|so|also|instead|one more thing|one last thing|oh and|on top of that|plus|however|except|then|next|finally|first|firstly|second|secondly|third|thirdly|fourth|fifth|last|lastly|overall|another|after|until|now|therefore|that's why|that is why|that's when|which means|the reason|the problem|the thing is|here's|to wrap|that's|then|or" +
+    "|(?:number|option|step|tip|way|reason|focus|mistake|myth|rule|point|part)(?: number)? " + NUMBER_WORD +
+    "|the (?:first|second|third|fourth|fifth|next|last|other|final) (?:thing|one|way|reason|mistake|step|option|tip|point|part|question))\\b", "i");
   function opensWithBridge(text) {
-    return BRIDGE_START.test(String(text || "").replace(/^[^A-Za-z0-9]+/, "").trim());
+    var t = String(text || "").replace(/[‘’ʼ`´]/g, "'").replace(/^[^A-Za-z0-9]+/, "").trim();
+    return BRIDGE_START.test(t) || /^\d+[.)]\s/.test(t);
   }
   // Bridge words to choose from at a bare seam. These are options he picks and words himself; Organize never inserts them.
   var BRIDGE_OPTIONS = {

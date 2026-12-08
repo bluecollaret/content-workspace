@@ -242,7 +242,7 @@
   // its dev answers sat in front of a bridge he had already written.)
   var NUMBER_WORD = "(?:one|two|three|four|five|six|seven|eight|nine|ten|\\d+)";
   var BRIDGE_START = new RegExp("^(?:and\\s+)?(?:but|because|so|also|instead|one more thing|one last thing|oh and|on top of that|plus|however|except|then|next|finally|first|firstly|second|secondly|third|thirdly|fourth|fifth|last|lastly|overall|another|after|until|now|therefore|that's why|that is why|that's when|which means|the reason|the problem|the thing is|here's|to wrap|that's|then|or" +
-    "|(?:number|option|step|tip|way|reason|focus|mistake|myth|rule|point|part)(?: number)? " + NUMBER_WORD +
+    "|(?:at )?(?:number|option|step|tip|way|reason|focus|mistake|myth|rule|point|part)(?: number)? " + NUMBER_WORD +
     "|the (?:first|second|third|fourth|fifth|next|last|other|final) (?:thing|one|way|reason|mistake|step|option|tip|point|part|question))\\b", "i");
   function opensWithBridge(text) {
     var t = String(text || "").replace(/[‘’ʼ`´]/g, "'").replace(/^[^A-Za-z0-9]+/, "").trim();

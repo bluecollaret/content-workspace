@@ -1,6 +1,6 @@
 {
- "name": "Blue Collar Content Workspace",
- "short_name": "Workspace",
+ "name": "BCET Workspace",
+ "short_name": "BCET Workspace",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",

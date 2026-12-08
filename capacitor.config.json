@@ -1,0 +1,6 @@
+{
+  "appId": "com.bluecollaret.contentworkspace",
+  "appName": "Workspace",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "scrollEnabled": false }
+}

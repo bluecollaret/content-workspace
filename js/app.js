@@ -1090,6 +1090,7 @@
   /* ---------- first run ---------- */
   function welcome() {
     if (BC.store.all().length || lsGet('bcws.welcomed')) return;
+    try { if (BC.SERVER_URL && localStorage.getItem('bc.syncKey')) { lsSet('bcws.welcomed', '1'); return; } } catch (e) {}  // a connected device gets its notes from the server
     var lines = [
       '# How this works',
       'Notes live in three tabs: Thoughts, Outlines, Scripts. Dump ideas in Thoughts first, in your own words.',

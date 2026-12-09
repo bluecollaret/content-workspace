@@ -137,11 +137,12 @@ textarea:focus, [contenteditable]:focus { outline: none; }
   list-style: none; margin: 0; padding: 0 0 calc(150px + env(safe-area-inset-bottom));
   flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch;
 }
-.note-item { margin: 0; padding: 0; }
+.note-item { margin: 0; padding: 0; position: relative; overflow: hidden; }
 .row {
   display: flex; align-items: center; gap: 12px; width: 100%;
-  text-align: left; background: none; border: 0; border-bottom: 1px solid var(--hair);
+  text-align: left; background: var(--ground); border: 0; border-bottom: 1px solid var(--hair);
   padding: 12px 16px; min-height: 64px;
+  position: relative; z-index: 1; touch-action: pan-y; will-change: transform;
 }
 .row.is-current { background: var(--panel); }
 .row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
@@ -381,3 +382,40 @@ textarea:focus, [contenteditable]:focus { outline: none; }
 .connect-input { flex: 1 1 160px; width: auto; }
 .connect-msg { flex: 1 1 100%; font-size: 11px; line-height: 1.25; color: var(--quiet); }
 .connect-msg:empty { display: none; }
+
+/* ---------- swipe actions on list rows ---------- */
+.note-item.sw-drag .row { -webkit-user-select: none; user-select: none; cursor: grabbing; }
+.sw-pin, .sw-right { position: absolute; top: 0; bottom: 0; width: 0; overflow: hidden; display: none; z-index: 0; }
+.sw-pin { left: 0; }
+.sw-right { right: 0; }
+.sw-right { flex-direction: row; }
+.note-item.sw-r .sw-pin { display: block; }
+.note-item.sw-l .sw-right { display: flex; }
+.sw-pin, .sw-move, .sw-delete {
+  border: 0; border-radius: 0; padding: 0; min-width: 0; white-space: nowrap; overflow: hidden;
+  font-family: var(--font-body); font-weight: 700; font-size: 15px;
+}
+.sw-pin { background: var(--gold); color: var(--navy); }
+.sw-move { flex: 0 1 84px; background: var(--quiet); color: var(--ground); }
+.sw-delete { flex: 1 1 84px; background: var(--danger); color: #FFFFFF; }
+:root[data-theme="dark"] .sw-delete { color: var(--navy); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sw-delete { color: var(--navy); } }
+.list-label {
+  list-style: none; padding: 12px 16px 4px; font-size: 12px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .04em; color: var(--quiet);
+}
+.row-pin { width: 12px; height: 12px; fill: var(--gold-text); flex: 0 0 auto; }
+
+/* ---------- move sheet ---------- */
+.sheet-back { position: absolute; inset: 0; z-index: 70; background: rgba(2, 14, 31, .5); display: flex; align-items: flex-end; justify-content: center; }
+.sheet {
+  width: min(100%, 420px); background: var(--ground); border-top: 1px solid var(--hair);
+  border-radius: 12px 12px 0 0; padding: 14px 16px calc(14px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; gap: 8px;
+}
+.sheet-title { font-family: var(--font-brand); font-weight: 900; font-style: italic; text-transform: uppercase; letter-spacing: .04em; font-size: 14px; color: var(--quiet); padding: 2px 4px 4px; }
+.sheet-btn {
+  min-height: 48px; background: var(--panel); color: var(--ink); border: 1px solid var(--hair);
+  border-radius: var(--radius); font-family: var(--font-body); font-weight: 700; font-size: 16px;
+}
+.sheet-btn.is-cancel { background: transparent; color: var(--gold-text); }

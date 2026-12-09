@@ -93,10 +93,11 @@
       updatedAt: Number(n.updatedAt) || Number(n.createdAt) || Date.now(),
       origin: n.origin ? JSON.parse(JSON.stringify(n.origin)) : null,
       notion: n.notion ? JSON.parse(JSON.stringify(n.notion)) : null,
-      deleted: !!n.deleted
+      deleted: !!n.deleted,
+      pinned: !!n.pinned
     };
   }
-  function sig(n) { return [n.shelf, n.text, n.deleted ? 1 : 0, JSON.stringify(n.notion || null), JSON.stringify(n.origin || null)].join('\u0001'); }
+  function sig(n) { return [n.shelf, n.text, n.deleted ? 1 : 0, n.pinned ? 1 : 0, JSON.stringify(n.notion || null), JSON.stringify(n.origin || null)].join('\u0001'); }
   function rebuildIndex() { byId = {}; for (var i = 0; i < notes.length; i++) byId[notes[i].id] = notes[i]; }
 
   function loadLocal() {
@@ -214,7 +215,7 @@
     var rest = lines.slice(i + 1).join('\n');
     var text = BC.util.title(remote) + ' (other copy)' + (rest ? '\n' + rest : '');
     var now = Date.now();
-    var c = { id: newId(), shelf: remote.shelf, text: text, createdAt: now, updatedAt: now, origin: null, notion: null, deleted: false };
+    var c = { id: newId(), shelf: remote.shelf, text: text, createdAt: now, updatedAt: now, origin: null, notion: null, deleted: false, pinned: false };
     notes.push(c); byId[c.id] = c; hadText[c.id] = true;
     persist(); markDirty(c.id);
     return true;
@@ -320,7 +321,7 @@
         shelf: SHELVES.indexOf(o.shelf) >= 0 ? o.shelf : 'thoughts',
         text: typeof o.text === 'string' ? o.text : '',
         createdAt: now, updatedAt: now,
-        origin: o.origin || null, notion: null, deleted: false
+        origin: o.origin || null, notion: null, deleted: false, pinned: !!o.pinned
       };
       notes.push(n); byId[n.id] = n;
       sessionNew[n.id] = true;
@@ -332,15 +333,21 @@
       var n = byId[id];
       if (!n || !patch) return n || null;
       var keys = Object.keys(patch);
-      var onlyNotion = keys.length > 0 && keys.every(function (k) { return k === 'notion'; });
+      /* notion marks and pins are not edits: they leave the edited time (and so the list order) alone */
+      var onlyNotion = keys.length > 0 && keys.every(function (k) { return k === 'notion' || k === 'pinned'; });
       keys.forEach(function (k) {
         if (k === 'id' || k === 'createdAt') return;
-        n[k] = patch[k];
+        n[k] = k === 'pinned' ? !!patch[k] : patch[k];
       });
       if (typeof patch.text === 'string' && patch.text.trim()) hadText[id] = true;
       if (!onlyNotion) n.updatedAt = Math.max(Date.now(), n.updatedAt + 1);
       persist(); markDirty(id); emit();
       return n;
+    },
+    setPinned: function (id, on) {
+      var n = byId[id];
+      if (!n || !!n.pinned === !!on) return n || null;
+      return BC.store.update(id, { pinned: !!on });
     },
     remove: function (id) {
       var n = byId[id];

@@ -121,34 +121,60 @@
     });
   }
 
+  var PIN_SVG = 'M16 3l5 5-2 1-3 3 1 5-2 2-4-4-6 6-1-1 6-6-4-4 2-2 5 1 3-3z';
+  function pinMark() {
+    var ns = 'http://www.w3.org/2000/svg';
+    var sv = document.createElementNS(ns, 'svg');
+    sv.setAttribute('viewBox', '0 0 24 24'); sv.setAttribute('class', 'row-pin'); sv.setAttribute('aria-label', 'Pinned'); sv.setAttribute('role', 'img');
+    var p = document.createElementNS(ns, 'path'); p.setAttribute('d', PIN_SVG); sv.appendChild(p);
+    return sv;
+  }
+  function noteRow(n, q) {
+    var li = h('li', { class: 'note-item', 'data-id': n.id });
+    var cls = 'row' + (n.id === state.current ? ' is-current' : '') + (state.select && state.selected[n.id] ? ' is-selected' : '');
+    var b = h('button', { class: cls, type: 'button', id: 'note-' + n.id, 'data-id': n.id });
+    if (state.select) {
+      b.setAttribute('role', 'checkbox');
+      b.setAttribute('aria-checked', String(!!state.selected[n.id]));
+      b.appendChild(h('span', { class: 'check', 'aria-hidden': 'true' }));
+    } else {
+      li.appendChild(h('button', { class: 'sw-pin', type: 'button', 'data-act': 'pin', tabindex: '-1' }, n.pinned ? 'Unpin' : 'Pin'));
+      var right = h('div', { class: 'sw-right' });
+      right.appendChild(h('button', { class: 'sw-move', type: 'button', 'data-act': 'move', tabindex: '-1' }, 'Move'));
+      right.appendChild(h('button', { class: 'sw-delete', type: 'button', 'data-act': 'delete', tabindex: '-1' }, 'Delete'));
+      li.appendChild(right);
+    }
+    var main = h('span', { class: 'row-main' });
+    main.appendChild(h('span', { class: 'row-title' }, BC.util.title(n)));
+    var pv = preview(n);
+    main.appendChild(h('span', { class: 'row-preview' }, pv || ' '));
+    var meta = h('span', { class: 'row-meta' });
+    if (n.pinned) meta.appendChild(pinMark());
+    meta.appendChild(h('span', { class: 'row-date' }, BC.util.fmtDate(n.updatedAt)));
+    if (q) meta.appendChild(h('span', { class: 'row-shelf' }, NAMES[n.shelf]));
+    var nm = notionMark(n);
+    if (nm) meta.appendChild(h('span', { class: 'row-notion' + (nm === 'In Notion' ? '' : ' is-changed') }, nm));
+    main.appendChild(meta);
+    b.appendChild(main);
+    li.appendChild(b);
+    return li;
+  }
+
   function renderList() {
     renderShelves();
+    if (SW.drag && SW.drag.mode === 'h') { SW.pending = true; return; }
+    SW.pending = false;
     var q = state.query.trim().toLowerCase();
     var notes = q ? BC.store.all().filter(function (n) { return matches(n, q); }).sort(byUpdated) : BC.store.list(state.shelf);
+    /* pinned notes first (same newest-first order inside each group); a search keeps one plain list */
+    var pinned = q ? [] : notes.filter(function (n) { return n.pinned; });
+    var rest = q ? notes : notes.filter(function (n) { return !n.pinned; });
     var frag = document.createDocumentFragment();
-    notes.forEach(function (n) {
-      var li = h('li', { class: 'note-item' });
-      var cls = 'row' + (n.id === state.current ? ' is-current' : '') + (state.select && state.selected[n.id] ? ' is-selected' : '');
-      var b = h('button', { class: cls, type: 'button', id: 'note-' + n.id, 'data-id': n.id });
-      if (state.select) {
-        b.setAttribute('role', 'checkbox');
-        b.setAttribute('aria-checked', String(!!state.selected[n.id]));
-        b.appendChild(h('span', { class: 'check', 'aria-hidden': 'true' }));
-      }
-      var main = h('span', { class: 'row-main' });
-      main.appendChild(h('span', { class: 'row-title' }, BC.util.title(n)));
-      var pv = preview(n);
-      main.appendChild(h('span', { class: 'row-preview' }, pv || ' '));
-      var meta = h('span', { class: 'row-meta' });
-      meta.appendChild(h('span', { class: 'row-date' }, BC.util.fmtDate(n.updatedAt)));
-      if (q) meta.appendChild(h('span', { class: 'row-shelf' }, NAMES[n.shelf]));
-      var nm = notionMark(n);
-      if (nm) meta.appendChild(h('span', { class: 'row-notion' + (nm === 'In Notion' ? '' : ' is-changed') }, nm));
-      main.appendChild(meta);
-      b.appendChild(main);
-      li.appendChild(b);
-      frag.appendChild(li);
-    });
+    if (pinned.length) {
+      frag.appendChild(h('li', { class: 'list-label', id: 'pinned-label' }, 'Pinned'));
+      pinned.forEach(function (n) { frag.appendChild(noteRow(n, q)); });
+    }
+    rest.forEach(function (n) { frag.appendChild(noteRow(n, q)); });
     if (!notes.length) {
       var msg = q ? 'No matches.' :
         (state.shelf === 'thoughts' ? 'No thoughts yet. Tap New note and get one down.' :
@@ -157,11 +183,19 @@
     }
     clear(listEl);
     listEl.appendChild(frag);
+    swReapply();
   }
 
   listEl.addEventListener('click', function (e) {
+    var act = e.target.closest ? e.target.closest('[data-act]') : null;
+    if (act && listEl.contains(act)) {
+      var li = act.closest('.note-item');
+      swAct(act.getAttribute('data-act'), li && li.getAttribute('data-id'));
+      return;
+    }
     var b = e.target.closest ? e.target.closest('button.row') : null;
     if (!b) return;
+    if (SW.swallow) { SW.swallow = false; e.preventDefault(); return; }   /* the click that ends a swipe, or a tap that only closed a row */
     var id = b.getAttribute('data-id');
     if (state.select) {
       if (state.selected[id]) delete state.selected[id]; else state.selected[id] = true;
@@ -171,14 +205,140 @@
     }
   });
 
+  /* ---------- swipe actions on rows (like Notes): right = Pin, left = Move + Delete ---------- */
+  var SW = { open: null, drag: null, swallow: false, pending: false, openTop: 0 };
+  var PIN_W = 84, RIGHT_W = 168, LOCK_PX = 10, OPEN_PX = 40;
+  function swLi(id) {
+    var lis = listEl.children;
+    for (var i = 0; i < lis.length; i++) { if (lis[i].getAttribute('data-id') === id) return lis[i]; }
+    return null;
+  }
+  function swSet(li, x, animate) {
+    var row = li.querySelector('.row'); if (!row) return;
+    row.style.transition = animate ? 'transform .2s ease' : 'none';
+    row.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    li.classList.toggle('sw-r', x > 0);
+    li.classList.toggle('sw-l', x < 0);
+    var pin = li.querySelector('.sw-pin'), right = li.querySelector('.sw-right');
+    if (pin) pin.style.width = x > 0 ? x + 'px' : '0';
+    if (right) right.style.width = x < 0 ? (-x) + 'px' : '0';
+    if (animate && x === 0) setTimeout(function () { if (!SW.open || SW.open.li !== li) { li.classList.remove('sw-r', 'sw-l'); } }, 220);
+  }
+  function swClose(animate) {
+    var o = SW.open; SW.open = null;
+    if (o && o.li && o.li.parentNode) swSet(o.li, 0, animate !== false);
+  }
+  function swReapply() {
+    if (!SW.open) return;
+    var li = swLi(SW.open.id);
+    if (!li) { SW.open = null; return; }
+    SW.open.li = li;
+    swSet(li, SW.open.x, false);
+  }
+  function swAct(act, id) {
+    var n = id && BC.store.get(id);
+    swClose(true);
+    if (!n) return;
+    if (act === 'pin') BC.store.setPinned(id, !n.pinned);
+    else if (act === 'delete') deleteNote(id);
+    else if (act === 'move') openMoveSheet(id);
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    SW.swallow = false; clearTimeout(SW.swTimer);
+    var t = e.target;
+    if (SW.open && !(SW.open.li && SW.open.li.contains(t))) {
+      var onOtherRow = t.closest && listEl.contains(t) && t.closest('.note-item');
+      swClose(true);
+      if (onOtherRow) SW.swallow = true;   /* tapping another row only closes the open one; a swipe on it still starts */
+    }
+    if (state.select || !t.closest) return;
+    var row = t.closest('button.row');
+    if (!row || !listEl.contains(row)) return;
+    var li = row.closest('.note-item');
+    var baseX = SW.open && SW.open.li === li ? SW.open.x : 0;
+    SW.drag = { id: li.getAttribute('data-id'), li: li, row: row, pid: e.pointerId, x0: e.clientX, y0: e.clientY, base: baseX, x: baseX, mode: null, w: row.offsetWidth || 320 };
+  }, true);
+  document.addEventListener('pointermove', function (e) {
+    var d = SW.drag;
+    if (!d || e.pointerId !== d.pid) return;
+    var dx = e.clientX - d.x0, dy = e.clientY - d.y0;
+    if (!d.mode) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < LOCK_PX) return;
+      if (Math.abs(dy) >= Math.abs(dx)) { d.mode = 'v'; SW.drag = null; return; }   /* a scroll, never a swipe */
+      d.mode = 'h';
+      try { d.row.setPointerCapture(e.pointerId); } catch (x) { /* synthetic pointers can't be captured */ }
+      d.li.classList.add('sw-drag');
+    }
+    if (d.mode !== 'h') return;
+    var x = Math.max(-d.w, Math.min(d.w, d.base + dx));
+    d.x = x;
+    swSet(d.li, x, false);
+    if (e.cancelable) e.preventDefault();
+  }, true);
+  function swEnd(e, cancelled) {
+    var d = SW.drag;
+    if (!d || e.pointerId !== d.pid) return;
+    SW.drag = null;
+    if (d.mode !== 'h') {
+      /* a tap: on an open row it only closes it */
+      if (!cancelled && SW.open && SW.open.li === d.li) { swClose(true); SW.swallow = true; }
+      return;
+    }
+    d.li.classList.remove('sw-drag');
+    SW.swallow = true;
+    clearTimeout(SW.swTimer); SW.swTimer = setTimeout(function () { SW.swallow = false; }, 400);
+    var x = d.x, full = d.w * 0.5;
+    if (cancelled) { x = d.base; }
+    if (x > 0) {
+      if (x >= full) { SW.open = null; swSet(d.li, 0, true); BC.store.setPinned(d.id, !(BC.store.get(d.id) || {}).pinned); }
+      else if (x >= OPEN_PX) { SW.open = { id: d.id, li: d.li, side: 'r', x: PIN_W }; SW.openTop = listEl.scrollTop; swSet(d.li, PIN_W, true); }
+      else { SW.open = null; swSet(d.li, 0, true); }
+    } else if (x < 0) {
+      if (-x >= full) { SW.open = null; swSet(d.li, 0, true); deleteNote(d.id); }
+      else if (-x >= OPEN_PX) { SW.open = { id: d.id, li: d.li, side: 'l', x: -RIGHT_W }; SW.openTop = listEl.scrollTop; swSet(d.li, -RIGHT_W, true); }
+      else { SW.open = null; swSet(d.li, 0, true); }
+    } else { SW.open = null; swSet(d.li, 0, true); }
+    if (SW.pending) renderList();
+  }
+  document.addEventListener('pointerup', function (e) { swEnd(e, false); }, true);
+  document.addEventListener('pointercancel', function (e) { swEnd(e, true); }, true);
+  listEl.addEventListener('scroll', function () { if (SW.open && Math.abs(listEl.scrollTop - SW.openTop) > 4) swClose(true); });
+
+  /* ---------- move sheet (which tab?) ---------- */
+  var sheetEl = null;
+  function closeMoveSheet() { if (sheetEl && sheetEl.parentNode) sheetEl.parentNode.removeChild(sheetEl); sheetEl = null; }
+  function openMoveSheet(id) {
+    var n = BC.store.get(id);
+    if (!n) return;
+    closeMoveSheet();
+    var back = h('div', { class: 'sheet-back', id: 'move-sheet' });
+    var sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Move to' });
+    sheet.appendChild(h('div', { class: 'sheet-title' }, 'Move to'));
+    SHELVES.filter(function (sh) { return sh !== n.shelf; }).forEach(function (sh) {
+      var b = h('button', { class: 'sheet-btn', type: 'button', id: 'sheet-move-' + sh }, NAMES[sh]);
+      b.addEventListener('click', function () { closeMoveSheet(); moveTo(sh, id); });
+      sheet.appendChild(b);
+    });
+    var c = h('button', { class: 'sheet-btn is-cancel', type: 'button', id: 'sheet-cancel' }, 'Cancel');
+    c.addEventListener('click', closeMoveSheet);
+    sheet.appendChild(c);
+    back.appendChild(sheet);
+    back.addEventListener('click', function (e) { if (e.target === back) closeMoveSheet(); });
+    app.appendChild(back);
+    sheetEl = back;
+  }
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetEl) closeMoveSheet(); });
+
   document.querySelectorAll('.seg-btn').forEach(function (b) {
     b.addEventListener('click', function () {
+      swClose(false);
       state.shelf = b.getAttribute('data-shelf');
       if (state.query) { state.query = ''; searchEl.value = ''; }
       renderList();
     });
   });
-  searchEl.addEventListener('input', function () { state.query = searchEl.value; renderList(); });
+  searchEl.addEventListener('input', function () { swClose(false); state.query = searchEl.value; renderList(); });
 
   function renderSync() {
     var st = BC.store.syncState(), el = $('sync-state');
@@ -188,6 +348,7 @@
 
   /* ---------- select mode ---------- */
   function setSelect(on) {
+    swClose(false);
     state.select = on; state.selected = {};
     $('select-toggle').textContent = on ? 'Done' : 'Select';
     $('select-toggle').setAttribute('aria-pressed', String(on));
@@ -937,16 +1098,17 @@
   };
 
   /* ---------- moves, delete ---------- */
-  function moveTo(shelf) {
-    flushEditor();
-    var id = state.current, n = id && BC.store.get(id);
+  /* the editor's Move (note menu) and the list's swipe Move share this: the note leaves its tab (no copy is kept), with Undo */
+  function moveTo(shelf, listId) {
+    if (!listId) flushEditor();
+    var id = listId || state.current, n = id && BC.store.get(id);
     if (!n || n.shelf === shelf) return;
     var prev = n.shelf;
     BC.store.update(id, { shelf: shelf });
-    if (!state.query) state.shelf = shelf;
+    if (!listId && !state.query) state.shelf = shelf;
     toast('Moved to ' + NAMES[shelf] + '.', {
       actionLabel: 'Undo',
-      onAction: function () { BC.store.update(id, { shelf: prev }); if (!state.query) state.shelf = prev; renderAll(); }
+      onAction: function () { BC.store.update(id, { shelf: prev }); if (!listId && !state.query) state.shelf = prev; renderAll(); }
     });
     renderAll();
   }
@@ -961,6 +1123,14 @@
     if (wasWide) showEditorBody(false);
     setScreen('list');
     toast('Deleted.', { actionLabel: 'Undo', onAction: function () { undo(); openNote(id); } });
+    renderAll();
+  }
+  /* delete from the list: same remove and same Undo bar; Undo just brings the row back */
+  function deleteNote(id) {
+    if (id === state.current) { deleteCurrent(); return; }
+    if (!BC.store.get(id)) return;
+    var undo = BC.store.remove(id);
+    toast('Deleted.', { actionLabel: 'Undo', onAction: function () { undo(); } });
     renderAll();
   }
 

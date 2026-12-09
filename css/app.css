@@ -375,3 +375,9 @@ textarea:focus, [contenteditable]:focus { outline: none; }
 @media (max-width: 819.98px) {
   .app[data-screen="list"] .toast { bottom: calc(132px + env(safe-area-inset-bottom)); }
 }
+
+/* Connect this device (only when a server is set and no key is stored) */
+.connect-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.connect-input { flex: 1 1 160px; width: auto; }
+.connect-msg { flex: 1 1 100%; font-size: 11px; line-height: 1.25; color: var(--quiet); }
+.connect-msg:empty { display: none; }

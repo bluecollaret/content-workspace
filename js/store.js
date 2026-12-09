@@ -15,7 +15,7 @@
   /* ---------- capabilities ---------- */
   var capMemo = {};
   BC.cap = function (name) {
-    if (!window.claude || typeof window.claude.use !== 'function') return Promise.resolve(null);
+    if (!window.claude || typeof window.claude.use !== 'function') return typeof BC.remoteCap === 'function' ? BC.remoteCap(name) : Promise.resolve(null);
     if (!capMemo[name]) {
       var p = new Promise(function (resolve) {
         try {
@@ -220,6 +220,7 @@
     return true;
   }
   function handleSnapshot(snap) {
+    listenerDead = false;   // a snapshot arriving means the listener is alive again
     var changed = false, seen = {};
     snapDocs(snap).forEach(function (d) {
       if (d && d.metadata && d.metadata.hasPendingWrites) return;

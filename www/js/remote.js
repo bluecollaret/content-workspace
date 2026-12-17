@@ -148,6 +148,9 @@
     });
   }
 
+  /* For the feedback box (2026-12-17): the same signed-in call the notes use. */
+  BC.remote = { active: active, call: call };
+
   BC.remoteCap = function (name) {
     if (!active()) return Promise.resolve(null);
     if (name === 'db') { if (!dbObj) dbObj = makeDb(); return Promise.resolve(dbObj); }

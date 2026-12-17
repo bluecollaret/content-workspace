@@ -110,14 +110,16 @@
   .tp-count.tp-pop { animation: none; }
 }
 
-/* Quiet clock in a corner away from the words */
+/* Clock in a corner away from the words: big and white so it reads at arm's length (Paul, 2026-12-09) */
 .tp-clock {
   position: absolute; right: calc(14px + env(safe-area-inset-right, 0px)); top: calc(10px + env(safe-area-inset-top, 0px));
-  font-size: 16px; font-weight: 700; color: #b3bbc8;
+  font-size: 28px; line-height: 1.1; font-weight: 800; color: #fff;
   font-variant-numeric: tabular-nums; white-space: pre;
-  padding: 3px 8px; border-radius: 4px; background: rgba(0,0,0,0.88);
+  padding: 6px 14px; border-radius: 8px; background: #000;
+  border: 1px solid #3a4660;
   pointer-events: none;
 }
+.tp-tablet .tp-clock { font-size: 36px; padding: 8px 16px; }
 .tp-clock[hidden] { display: none; }
 .tp-near[data-cam="right"] .tp-clock { right: auto; left: calc(14px + env(safe-area-inset-left, 0px)); }
 .tp-near[data-cam="top"]:not(.tp-tablet) .tp-clock { top: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }

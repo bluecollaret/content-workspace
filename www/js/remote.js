@@ -45,8 +45,16 @@
   }
   function dbError(e) {
     var s = e && e.status;
-    var code = (s === 400 || s === 401 || s === 403 || s === 413) ? 'invalid_argument' : 'unavailable';
+    var code = s === 409 ? 'conflict' : (s === 400 || s === 401 || s === 403 || s === 413) ? 'invalid_argument' : 'unavailable';
     var out = new Error(e && e.message || 'failed'); out.code = code; return out;
+  }
+  /* The server's clock (sent with every read) against this device's: store.js stamps edits with the corrected time,
+     so a device whose clock is wrong does not win or lose "which edit is newer" because of it. */
+  function noteClock(serverNow, t0, t1) {
+    if (typeof serverNow !== 'number' || !isFinite(serverNow) || t1 - t0 > 10000) return;
+    var off = Math.round(serverNow - (t0 + t1) / 2);
+    BC.clockOffset = off;
+    lsSet('bcws.clock.v1', String(off));
   }
 
   /* ---------- db ---------- */
@@ -54,13 +62,22 @@
   function makeDb() {
     var since = 0, noteNext = null, noteErr = null, setNext = null;
     var busy = false, failing = false, first = true, lastSettings = null, timer = null, soon = null;
+    var savesDone = 0;   // note saves confirmed by the server; a poll answered across one may hold rows older than our save
+    var own = {};        // id -> seq of this device's last confirmed save of that note
+    var api;
 
     function noteDoc(o) { return { id: o.id, exists: true, data: function () { return o; }, metadata: { fromCache: false, hasPendingWrites: false } }; }
 
     function poll() {
       if (busy || !noteNext) return Promise.resolve();
       busy = true;
+      var savesAtStart = savesDone;
+      var t0 = Date.now();
       var work = call('GET', '/v1/notes?since=' + since).then(function (r) {
+        if (r && typeof r.now === 'number') { noteClock(r.now, t0, Date.now()); api.checksBase = true; }
+        /* One of our saves finished while this poll was out: its rows may predate that save. Drop the answer,
+           keep "since" where it was, and ask again (the server then returns the current rows). */
+        if (savesDone !== savesAtStart) { pollSoon(300); return; }
         var notes = (r && r.notes) || [];
         since = (r && r.seq) || since;
         var wasFailing = failing; failing = false;
@@ -85,14 +102,25 @@
       window.addEventListener('online', wake);
     } catch (e) { /* ignore */ }
 
-    return {
+    api = {
+      checksBase: false,   // true once the server shows it refuses saves over versions this device has not seen
       collection: function (name) {
         return {
           onSnapshot: function (next, onError) { noteNext = next; noteErr = onError; setTimeout(start, 0); },
           doc: function (id) {
             return {
               set: function (obj) {
-                return call('PUT', '/v1/notes/' + encodeURIComponent(id), obj).then(function () { pollSoon(300); }, function (e) { throw dbError(e); });
+                /* base = the newest version of this note this device has seen: every row up to "since" was handed to
+                   store.js, and our own last save of it. A row saved after that by the other device gets a 409. */
+                var base = Math.max(since, own[id] || 0);
+                return call('PUT', '/v1/notes/' + encodeURIComponent(id) + '?base=' + base, obj).then(function (r) {
+                  savesDone++;
+                  if (r && typeof r.seq === 'number') own[id] = Math.max(own[id] || 0, r.seq);
+                  pollSoon(300);
+                }, function (e) {
+                  if (e && e.status === 409) pollSoon(0);   // read the other device's version now
+                  throw dbError(e);
+                });
               }
             };
           }
@@ -105,6 +133,7 @@
         };
       }
     };
+    return api;
   }
 
   /* ---------- sample ---------- */

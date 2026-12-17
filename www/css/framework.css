@@ -1,0 +1,37 @@
+/* Organize, Framework mode. Classes prefixed fw-; the rest is organize.css. */
+.fw-length { margin: 0 0 8px; font-size: 16px; }
+.fw-tag {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--hairline, #DCDED7);
+  background: var(--panel, #F4F1EA);
+  color: var(--ink, #0A1628);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.fw-tag-strategy { background: var(--accent, #D79E39); border-color: var(--accent, #D79E39); color: #041E42; }
+.fw-tactic { margin-left: 14px; }
+.fw-attached { margin: 10px 0 4px 14px; }
+.fw-pointer { margin: 8px 0 0 14px; color: var(--quiet, #555E70); font-size: 14px; }
+.fw-loose-head { margin-top: 22px; }
+.fw-card { margin: 0 0 12px; padding: 12px; border: 1.5px dashed var(--hairline, #DCDED7); border-radius: 8px; }
+.fw-card-on { border-style: solid; background: var(--panel, #F4F1EA); }
+.fw-card .org-section { margin: 0 0 8px; }
+.fw-hint { margin: 0 0 8px; color: var(--quiet, #555E70); font-size: 14px; }
+.fw-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.fw-chip { min-height: 44px; padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
+.fw-chip-sug { border-color: var(--accent, #D79E39); }
+.fw-chip-on, .org-small.fw-chip-on[aria-pressed="true"] { background: var(--accent, #D79E39); border-color: var(--accent, #D79E39); color: #041E42; }
+.fw-chip-more { color: var(--quiet, #555E70); }
+/* one row on a phone; the shadow hides text scrolling past under the buttons */
+.fw-bar { flex-wrap: nowrap; box-shadow: 0 48px 0 var(--ground, #FFFFFF); }
+.fw-bar .org-btn { flex: 1 1 auto; padding: 10px 8px; }
+/* labels: wrap however long, and readable on the dark ground */
+.org-section[class*="fw-"] .org-section-head { flex-wrap: wrap; }
+.org-section[class*="fw-"] .org-label { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .org-section[class*="fw-"] .org-label { color: var(--accent, #D79E39); } }
+:root[data-theme="dark"] .org-section[class*="fw-"] .org-label { color: var(--accent, #D79E39); }
+/* the sentence beside this line that was left out */
+.fw-near { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--quiet, #555E70); font-style: italic; overflow-wrap: anywhere; }

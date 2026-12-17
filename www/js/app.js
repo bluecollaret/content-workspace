@@ -9,12 +9,13 @@
   var FWD = { thoughts: 'outlines', outlines: 'scripts' };
   var BACK = { outlines: 'thoughts', scripts: 'outlines' };
   var WARN = 'Not backed up yet: saved on this device only';
-  var SYNC_WORDS = { local: WARN, synced: 'Synced', saving: 'Saving', offline: WARN };
+  var SYNC_WORDS = { local: WARN, synced: 'Synced', saving: 'Saving', offline: 'Offline, saved on this device' };   /* offline: SPEC wording */
 
   var state = {
     shelf: 'thoughts', query: '', current: null,
     select: false, selected: {}, saveTimer: null,
-    panel: null, raw: '', canon: ''
+    panel: null, raw: '', canon: '',
+    undo: [], lastEditAt: 0
   };
 
   var app = $('app'), listEl = $('note-list'), editor = $('editor-text'), searchEl = $('search-input');
@@ -728,22 +729,28 @@
   editor.addEventListener('blur', function () { flushEditor(); });
 
   /* ----- styles and lists ----- */
+  /* a style, list or indent change is its own Undo step (SPEC): typing just before it is saved as a separate step
+     first, and the change is saved at once so typing right after it starts a new step too */
+  function styleStepStart() { flushEditor(); state.lastEditAt = 0; }
+  function styleStepEnd() { afterStructure(); flushEditor(); state.lastEditAt = 0; }
   function applyStyle(s) {
+    styleStepStart();
     var els = targetLines();
     els.forEach(function (el) {
       if (L.isList(s)) setStyle(el, s, L.isList(styleOf(el)) ? indentOf(el) : 0);
       else setStyle(el, s, 0);
     });
-    afterStructure(); scheduleSave();
+    styleStepEnd();
   }
   function toggleList(s) {
+    styleStepStart();
     var els = targetLines();
     var allOn = els.length && els.every(function (el) { return styleOf(el) === s; });
     els.forEach(function (el) {
       var r = allOn ? { s: 'body', i: 0 } : L.toggleList({ s: styleOf(el) === s ? 'body' : styleOf(el), i: indentOf(el) }, s);
       setStyle(el, r.s, r.i);
     });
-    afterStructure(); scheduleSave();
+    styleStepEnd();
   }
   function shiftEl(el, dir) {
     var r = L.shift({ s: styleOf(el), i: indentOf(el) }, dir);
@@ -753,8 +760,9 @@
   }
   function shiftLines(els, dir) {
     var any = false;
+    styleStepStart();
     els.forEach(function (el) { if (shiftEl(el, dir)) any = true; });
-    if (any) { afterStructure(); scheduleSave(); }
+    if (any) styleStepEnd();
     return any;
   }
   editor.addEventListener('keydown', function (e) {
@@ -1002,8 +1010,47 @@
     if (!n || n.deleted) return;
     var cur = getText();
     if (cur === state.canon) return;   /* untouched: keep the note's text exactly as stored */
+    var outside = n.text !== state.raw;   /* the note changed underneath while typing (the other device's edit landed) */
     state.canon = cur; state.raw = cur;
-    if (cur !== n.text) BC.store.update(n.id, { text: cur });
+    if (cur !== n.text) {
+      var theirs = n.text;
+      if (outside) resetUndo();
+      rememberText(theirs); BC.store.update(n.id, { text: cur });
+      if (outside) BC.store.keepCopy(n.id, theirs);   /* keep that version as "(other copy)" instead of typing over it, the same copy the sync makes */
+    }
+  }
+  /* ---------- Undo (the ••• menu): steps back through this note's own changes made on this device ----------
+     One step = a burst of typing (saves less than UNDO_GAP apart join into one step), a style or indent change,
+     or a Move. An undo is an ordinary edit: it is saved and synced like typing, so it never fights the sync.
+     When the note changes from somewhere else (the other device, or a Claude action with its own Undo bar)
+     the steps are dropped, so Undo can never wipe words it did not see written here. */
+  var UNDO_GAP = 2000, UNDO_MAX = 100;
+  function rememberText(prevText) {
+    var now = Date.now(), top = state.undo[state.undo.length - 1];
+    if (!top || top.kind !== 'text' || now - state.lastEditAt > UNDO_GAP) {
+      state.undo.push({ kind: 'text', text: prevText });
+      if (state.undo.length > UNDO_MAX) state.undo.shift();
+    }
+    state.lastEditAt = now;
+  }
+  function resetUndo() { state.undo = []; state.lastEditAt = 0; }
+  function undoLast() {
+    if (mic.on || mic.span) micStop();
+    flushEditor();
+    var id = state.current, n = id && BC.store.get(id);
+    var step = state.undo.pop();
+    state.lastEditAt = 0;
+    if (!n || n.deleted || !step) { toast('Nothing to undo.'); return; }
+    if (step.kind === 'shelf') {
+      BC.store.update(id, { shelf: step.shelf });
+      if (!state.query) state.shelf = step.shelf;
+      toast('Moved back to ' + NAMES[step.shelf] + '.');
+      renderAll();
+      return;
+    }
+    loadText(step.text);              /* raw now matches, so the store listener will not reload over it */
+    BC.store.update(id, { text: step.text });
+    toast('Undone.');
   }
   function releaseCurrent() {
     if (!state.current) return;
@@ -1026,6 +1073,7 @@
     var n = BC.store.get(id);
     if (!n || n.deleted) return;
     if (state.current && state.current !== id) releaseCurrent();
+    if (state.current !== id) resetUndo();
     state.current = id;
     if (n.shelf !== state.shelf && !state.query) state.shelf = n.shelf;
     loadText(n.text);
@@ -1104,11 +1152,16 @@
     var id = listId || state.current, n = id && BC.store.get(id);
     if (!n || n.shelf === shelf) return;
     var prev = n.shelf;
+    if (!listId || listId === state.current) { state.undo.push({ kind: 'shelf', shelf: prev }); state.lastEditAt = 0; }
     BC.store.update(id, { shelf: shelf });
     if (!listId && !state.query) state.shelf = shelf;
     toast('Moved to ' + NAMES[shelf] + '.', {
       actionLabel: 'Undo',
-      onAction: function () { BC.store.update(id, { shelf: prev }); if (!listId && !state.query) state.shelf = prev; renderAll(); }
+      onAction: function () {
+        var top = state.undo[state.undo.length - 1];
+        if (id === state.current && top && top.kind === 'shelf' && top.shelf === prev) state.undo.pop();
+        BC.store.update(id, { shelf: prev }); if (!listId && !state.query) state.shelf = prev; renderAll();
+      }
     });
     renderAll();
   }
@@ -1162,6 +1215,10 @@
     var n = state.current ? BC.store.get(state.current) : null;
     clear(moreMenu);
     if (!n) return;
+    var step = state.undo[state.undo.length - 1];
+    var canUndo = !!step || state.canon !== getText();
+    menuItem('undo-edit', 'Undo', !canUndo ? 'Nothing to undo yet' : step && step.kind === 'shelf' && state.canon === getText() ? 'Puts it back in ' + NAMES[step.shelf] : 'Takes back your last change', canUndo ? '' : 'disabled', undoLast);
+    if (!canUndo) moreMenu.lastChild.disabled = true;
     actionsFor(n).forEach(function (a) {
       menuItem('action-' + a.id, a.label || a.id, a.description || DESC[a.id] || '', '', function () { runAction(a); });
     });
@@ -1220,7 +1277,9 @@
         if (isWide()) showEditorBody(false);
         setScreen('list');
       } else if (!state.saveTimer && n.text !== state.raw && !mic.on && !mic.span) {
-        /* changed by sync or another script (not by typing): refresh, keep the caret line */
+        /* changed by sync or another script (not by typing): refresh, keep the caret line.
+           Undo steps are dropped: they were taken against text that is no longer there. */
+        resetUndo();
         var had = document.activeElement === editor ? selInfo() : null;
         loadText(n.text);
         if (had) setCaret(had.a, had.aOff);
@@ -1268,6 +1327,7 @@
       '- Aa above the keyboard sets a title, heading or list.',
       '- Swipe a line right to make it a sub-bullet, left to undo it.',
       'The … menu at the top holds the rest:',
+      '- Undo takes back your last change to the note you have open.',
       '- Organize: Claude puts your own words in order and adds only section labels. It never writes your script.',
       '- Teleprompter runs any note full screen so you can read it to camera.',
       '- Send to Claude copies a note for a Claude chat. Send to Notion files it in your Notion.',

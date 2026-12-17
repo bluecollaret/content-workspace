@@ -493,6 +493,7 @@
       }
       row.appendChild(btn("Outline", "", "org-mode-outline", function () { run("outline"); }));
       row.appendChild(btn("Script order", "", "org-mode-script", function () { run("script"); }));
+      if (BC.framework) row.appendChild(btn("Framework", "", "org-mode-framework", function () { run("framework"); }));
       if (!multi) row.appendChild(btn("3 hooks", "", "org-mode-hooks", function () { run("hooks"); }));
       body.appendChild(row);
       getSample().then(function (fn) {
@@ -527,14 +528,18 @@
       var local = typeof AbortController !== "undefined" ? new AbortController() : null;
       ctrl = local;
       showRunning();
-      var prompt = m === "hooks" ? hooksPrompt(source) : arrangePrompt(m, source, multi);
+      var prompt = m === "hooks" ? hooksPrompt(source) : m === "framework" ? BC.framework.prompt(source, multi) : arrangePrompt(m, source, multi);
       callClaude(prompt, local ? local.signal : undefined).then(function (text) {
         if (closed || ctrl !== local) return;
-        var parsed = parseJson(text);
+        var parsed = m === "framework" ? BC.framework.parse(text) : parseJson(text);
         if (m === "hooks") {
           var hooks = parsed && Array.isArray(parsed.hooks) ? parsed.hooks.filter(function (x) { return typeof x === "string" && x.trim(); }) : [];
           if (!hooks.length) return showError("Claude's answer didn't come back clean. Try again.");
           return showHooks(hooks.slice(0, 3).map(function (x) { return x.trim(); }));
+        }
+        if (m === "framework") {
+          var fw = BC.framework.build(notes.map(function (n) { return BC.framework.marked(n.text); }).join("\n" + SOURCE_MARKER + "\n"), parsed);
+          return fw ? showFramework(fw) : showError("Claude's answer didn't come back clean. Try again.");
         }
         var res = buildResult(source, parsed);
         if (!res || !res.sections.length) return showError("Claude's answer didn't come back clean. Try again.");
@@ -585,6 +590,27 @@
       body.appendChild(row);
     }
 
+    function savedToast(shelf) {
+      var from = [];
+      notes.forEach(function (n) { var nm = SHELF[n.shelf] || "Thoughts"; if (from.indexOf(nm) < 0) from.push(nm); });
+      BC.ui.toast("Saved to " + SHELF[shelf] + ". Your original" + (multi ? "s are" : " is") + " untouched in " + from.join(" and ") + ".");
+    }
+
+    // Framework mode: the screen and the saved text live in framework.js; saving always makes a new note
+    function showFramework(fw) {
+      BC.framework.show(fw, {
+        body: body, h: h, btn: btn, clear: clear,
+        onSave: function (text) {
+          var note = BC.store.create({ shelf: "outlines", text: text, origin: { ids: notes.map(function (n) { return n.id; }), mode: "framework" } });
+          BC.ui.openNote(note.id);
+          panel.close();
+          savedToast("outlines");
+        },
+        onRetry: function () { run("framework"); },
+        onDiscard: function () { panel.close(); },
+      });
+    }
+
     function showResult(res, m) {
       // working copy: lines get keep/removed state
       res.sections.forEach(function (s) {
@@ -605,6 +631,7 @@
         else if (sec.part === "hook" || sec.part === "end" || (sec.part === "middle" && middles === 1)) { sec.blank = true; if (sec.part === "middle") sec.label = "Middle"; }
         else res.sections.splice(si, 1);
       }
+      var BRIDGE_MARK = "bridge: still to write";
       function blankMark(sec) { return "[" + (sec.storyPart ? "story, " + STORY_PARTS[sec.storyPart] : sec.label) + ": still to write]"; }
 
       function move(si, li, dir) {
@@ -628,22 +655,23 @@
       function save() {
         var kept = keptSections();
         var seams = seamsOf(kept.map(function (s) { return { part: s.part, storyPart: s.storyPart, link: s.link, lines: s.lines }; }));
-        kept.forEach(function (s, i) { if (seams[i] && seams[i].bare) s.lines = ["[bridge: still to write]"].concat(s.lines); });
+        // a missing bridge goes at the END of the section before the seam (after its lines and a blank line, right
+        // before the next heading), with no brackets, so he types over it in place (Paul, 2026-12-09)
+        kept.forEach(function (s, i) { if (seams[i] && seams[i].bare) kept[i - 1].bridgeAfter = true; });
+        function bodyOf(s) { return (s.lines.length ? s.lines.join("\n") : blankMark(s)) + (s.bridgeAfter ? "\n\n" + BRIDGE_MARK : ""); }
         if (!kept.some(function (s) { return s.lines.length; })) { BC.ui.toast("Nothing to save."); return; }
         var text, shelf;
         if (m === "outline") {
           shelf = "outlines";
-          text = kept.map(function (s) { return "# " + s.label + "\n" + (s.lines.length ? s.lines.join("\n") : blankMark(s)); }).join("\n\n");
+          text = kept.map(function (s) { return "# " + s.label + "\n" + bodyOf(s); }).join("\n\n");
         } else {
           shelf = "scripts";
-          text = kept.map(function (s) { return s.lines.length ? s.lines.join("\n") : blankMark(s); }).join("\n\n");
+          text = kept.map(bodyOf).join("\n\n");
         }
         var note = BC.store.create({ shelf: shelf, text: text, origin: { ids: notes.map(function (n) { return n.id; }), mode: m === "outline" ? "outline" : "script" } });
-        var from = [];
-        notes.forEach(function (n) { var nm = SHELF[n.shelf] || "Thoughts"; if (from.indexOf(nm) < 0) from.push(nm); });
         BC.ui.openNote(note.id);
         panel.close();
-        BC.ui.toast("Saved to " + SHELF[shelf] + ". Your original" + (multi ? "s are" : " is") + " untouched in " + from.join(" and ") + ".");
+        savedToast(shelf);
       }
 
       function render() {

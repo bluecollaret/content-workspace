@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="css/organize.css">
 <link rel="stylesheet" href="css/framework.css">
 <link rel="stylesheet" href="css/prompter.css">
+<link rel="stylesheet" href="css/feedback.css">
 </head>
 <body>
 <div id="app" class="app" data-screen="list">
@@ -29,6 +30,9 @@
       <div class="brand-row">
         <h1 class="brand">BCET Workspace</h1>
         <button id="select-toggle" class="text-btn" type="button">Select</button>
+        <button id="settings-button" class="icon-btn settings-btn" type="button" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M19.4 13.5c.1-.5.1-1 .1-1.5s0-1-.1-1.5l2-1.6-2-3.4-2.4 1a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.4 2.5A7.6 7.6 0 0 0 7 6.5l-2.4-1-2 3.4 2 1.6c-.1.5-.1 1-.1 1.5s0 1 .1 1.5l-2 1.6 2 3.4 2.4-1c.8.7 1.6 1.2 2.6 1.5l.4 2.5h4l.4-2.5c1-.3 1.8-.8 2.6-1.5l2.4 1 2-3.4-2-1.6Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+        </button>
       </div>
       <input id="search-input" class="search" type="search" placeholder="Search" aria-label="Search notes" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
     </header>
@@ -116,5 +120,6 @@
 <script src="js/framework.js"></script>
 <script src="js/handoff.js"></script>
 <script src="js/prompter.js"></script>
+<script src="js/feedback.js"></script>
 </body>
 </html>

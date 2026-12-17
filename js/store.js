@@ -75,6 +75,7 @@
   var dirty = {};          // ids with local changes not yet confirmed in the database
   var synced = {};         // id -> hash of text at last confirmed write or accepted remote (kept out of the note doc)
   var conflicts = {};      // "id:hash" of remote versions already saved as "(other copy)"
+  var mine = {};           // id -> {hash:true} texts this device saved and the database confirmed (this session)
   var sessionNew = {}, hadText = {}, inflight = {}, inflightHash = {};
   var listeners = [];
   var db = null;
@@ -96,6 +97,19 @@
       deleted: !!n.deleted,
       pinned: !!n.pinned
     };
+  }
+  /* Edit times: this device's clock, corrected by the server's when remote.js has measured it (more than 1 s off). */
+  function now() {
+    var o = Number(BC.clockOffset);
+    if (!isFinite(o)) o = Number(lsGet('bcws.clock.v1')) || 0;
+    return Date.now() + (Math.abs(o) > 1000 ? Math.round(o) : 0);
+  }
+  /* Which of two versions of one note is the newer edit (SPEC, sync). The later edit time wins; the same time is broken
+     by a fixed comparison of the two texts, so both devices always pick the same one. */
+  function newer(a, b) {
+    if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt;
+    var ha = BC.util.hash(a.text), hb = BC.util.hash(b.text);
+    return ha !== hb ? ha > hb : a.text > b.text;
   }
   function sig(n) { return [n.shelf, n.text, n.deleted ? 1 : 0, n.pinned ? 1 : 0, JSON.stringify(n.notion || null), JSON.stringify(n.origin || null)].join('\u0001'); }
   function rebuildIndex() { byId = {}; for (var i = 0; i < notes.length; i++) byId[notes[i].id] = notes[i]; }
@@ -179,12 +193,19 @@
       return p.then(function () {
         inflight[id] = false;
         synced[id] = h; persistSynced();
+        (mine[id] = mine[id] || {})[h] = true;
         if ((revs[id] || 0) === rev) { delete dirty[id]; persistDirty(); }
         var was = offline;
         offline = false;
         if (was || !hasDirty()) emit();
       }, function (e) {
         inflight[id] = false;
+        if (errCode(e) === 'conflict') {
+          /* the other device saved a version this one has not seen: nothing was written. The next snapshot brings it
+             in and decides which edit is newer; this note stays waiting and is tried again shortly. */
+          schedule(id);
+          return;
+        }
         writeFailed(e);
       });
     });
@@ -206,23 +227,38 @@
     if (Array.isArray(snap)) return snap;
     return out;
   }
+  /* The "(other copy)" of one version of one note gets the same id on every device (from the note's id and that
+     version's text), so when both devices make it, the database holds it once and repeat syncs never add another. */
+  function copyId(noteId, h) { return 'c' + BC.util.hash(noteId) + h; }
   function addConflictCopy(remote, rh) {
     var key = remote.id + ':' + rh;
     if (conflicts[key]) return false;
     conflicts[key] = true; persistConflicts();
+    if (!remote.text.trim()) return false;
+    var cid = copyId(remote.id, rh);
+    if (byId[cid]) return false;                          // this copy exists already (made here or on the other device)
     var lines = remote.text.split(/\r?\n/), i = 0;
     while (i < lines.length && !lines[i].trim()) i++;
     var rest = lines.slice(i + 1).join('\n');
     var text = BC.util.title(remote) + ' (other copy)' + (rest ? '\n' + rest : '');
-    var now = Date.now();
-    var c = { id: newId(), shelf: remote.shelf, text: text, createdAt: now, updatedAt: now, origin: null, notion: null, deleted: false, pinned: false };
+    for (var j = 0; j < notes.length; j++) { if (!notes[j].deleted && notes[j].text === text) return false; }   // the same copy is already here
+    var t = now();
+    var c = { id: cid, shelf: remote.shelf, text: text, createdAt: t, updatedAt: t, origin: null, notion: null, deleted: false, pinned: false };
     notes.push(c); byId[c.id] = c; hadText[c.id] = true;
     persist(); markDirty(c.id);
     return true;
   }
+  function knownText(id, h) { return h === synced[id] || h === inflightHash[id] || !!(mine[id] && mine[id][h]); }
+  function takeRemote(local, remote, rh) {
+    var id = remote.id;
+    notes[notes.indexOf(local)] = remote; byId[id] = remote; synced[id] = rh;
+  }
   function handleSnapshot(snap) {
     listenerDead = false;   // a snapshot arriving means the listener is alive again
-    var changed = false, seen = {};
+    var changed = false, seen = {}, losers = [], pushAgain = [];
+    /* SPEC (sync): when both devices changed a note, the newer edit stays the note (newer() above) and the other
+       version is kept once as "(other copy)". Copies are made after the whole batch, so a copy the other device
+       already made is seen first. */
     snapDocs(snap).forEach(function (d) {
       if (d && d.metadata && d.metadata.hasPendingWrites) return;
       if (d && d.exists === false) return;
@@ -234,16 +270,39 @@
       if (!local) { notes.push(remote); byId[id] = remote; synced[id] = rh; changed = true; return; }
       if (dirty[id]) {
         if (remote.deleted) return;                       // a local edit is never overridden by a remote delete
-        if (remote.text === local.text) { synced[id] = rh; return; }
-        if (rh === synced[id] || rh === inflightHash[id]) return;   // an echo of a version we already know
-        if (addConflictCopy(remote, rh)) changed = true;  // keep both copies; local stays dirty and will push
+        if (remote.text === local.text) {
+          synced[id] = rh;
+          if (sig(remote) === sig(local) && !inflight[id]) { delete dirty[id]; clearTimeout(timers[id]); delete timers[id]; revs[id] = (revs[id] || 0) + 1; }   // nothing left to send
+          return;
+        }
+        if (knownText(id, rh)) return;                    // a version this device already had: ours is newer and is sent
+        if (!local.deleted && newer(remote, local)) {
+          /* the other device's edit is newer: it becomes the note here too, and ours is kept as "(other copy)".
+             If our text already reached a server that checks versions, the other device saw it, so no copy. */
+          var lh = BC.util.hash(local.text);
+          if (!(db && db.checksBase && lh === synced[id])) losers.push([local, lh]);
+          delete dirty[id]; clearTimeout(timers[id]); delete timers[id]; revs[id] = (revs[id] || 0) + 1;
+          takeRemote(local, remote, rh); changed = true;
+          return;
+        }
+        losers.push([remote, rh]);                        // ours is newer: it stays, is sent, and theirs is kept as a copy
         return;
       }
       if (sig(remote) === sig(local)) { synced[id] = rh; return; }
-      if (remote.updatedAt < local.updatedAt) return;
-      notes[notes.indexOf(local)] = remote; byId[id] = remote; synced[id] = rh;
+      /* An older version reached the database after ours (a save from an app or page that does not check versions,
+         or a late answer): ours is the newer edit, so it stays and is sent again; theirs is kept as "(other copy)"
+         unless this device already had that text. A delete never wins over a different text written elsewhere. */
+      if (newer(local, remote) && !(local.deleted && !remote.deleted && remote.text !== local.text)) {
+        if (!remote.deleted && !local.deleted && remote.text !== local.text && !knownText(id, rh)) losers.push([remote, rh]);
+        pushAgain.push(id);
+        return;
+      }
+      takeRemote(local, remote, rh);
       changed = true;
     });
+    losers.forEach(function (x) { if (addConflictCopy(x[0], x[1])) changed = true; });
+    pushAgain.forEach(function (id) { if (byId[id]) { dirty[id] = true; revs[id] = (revs[id] || 0) + 1; schedule(id); } });
+    if (pushAgain.length) persistDirty();
     if (firstSnapshot) {
       firstSnapshot = false;
       notes.forEach(function (n) { if (!seen[n.id] && !dirty[n.id]) { dirty[n.id] = true; revs[n.id] = (revs[n.id] || 0) + 1; } });
@@ -315,12 +374,12 @@
     get: function (id) { return byId[id] || null; },
     create: function (o) {
       o = o || {};
-      var now = Date.now();
+      var t = now();
       var n = {
         id: newId(),
         shelf: SHELVES.indexOf(o.shelf) >= 0 ? o.shelf : 'thoughts',
         text: typeof o.text === 'string' ? o.text : '',
-        createdAt: now, updatedAt: now,
+        createdAt: t, updatedAt: t,
         origin: o.origin || null, notion: null, deleted: false, pinned: !!o.pinned
       };
       notes.push(n); byId[n.id] = n;
@@ -340,7 +399,7 @@
         n[k] = k === 'pinned' ? !!patch[k] : patch[k];
       });
       if (typeof patch.text === 'string' && patch.text.trim()) hadText[id] = true;
-      if (!onlyNotion) n.updatedAt = Math.max(Date.now(), n.updatedAt + 1);
+      if (!onlyNotion) n.updatedAt = Math.max(now(), n.updatedAt + 1);
       persist(); markDirty(id); emit();
       return n;
     },
@@ -353,13 +412,13 @@
       var n = byId[id];
       if (!n) return function () {};
       n.deleted = true;
-      n.updatedAt = Math.max(Date.now(), n.updatedAt + 1);
+      n.updatedAt = Math.max(now(), n.updatedAt + 1);
       persist(); markDirty(id); emit();
       return function () {
         var m = byId[id];
         if (!m) return;
         m.deleted = false;
-        m.updatedAt = Math.max(Date.now(), m.updatedAt + 1);
+        m.updatedAt = Math.max(now(), m.updatedAt + 1);
         persist(); markDirty(id); emit();
       };
     },
@@ -372,6 +431,14 @@
         delete dirty[id]; clearTimeout(timers[id]); delete timers[id];
         persist(); persistDirty(); emit();
       } else { BC.store.remove(id); }
+    },
+    /* Keep one version of a note as "(other copy)" (the same copy, with the same id, the sync would make). */
+    keepCopy: function (noteId, text) {
+      var n = byId[noteId];
+      if (typeof text !== 'string' || !n) return false;
+      var made = addConflictCopy({ id: noteId, shelf: n.shelf, text: text }, BC.util.hash(text));
+      if (made) emit();
+      return made;
     },
     on: function (fn) {
       listeners.push(fn);

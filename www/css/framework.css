@@ -22,11 +22,11 @@
 .fw-hint { margin: 0 0 8px; color: var(--quiet, #555E70); font-size: 14px; }
 .fw-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .fw-chip { min-height: 44px; padding: 8px 12px; text-align: left; overflow-wrap: anywhere; }
-.fw-chip-sug { border-color: var(--accent, #D79E39); }
-.fw-chip-on, .org-small.fw-chip-on[aria-pressed="true"] { background: var(--accent, #D79E39); border-color: var(--accent, #D79E39); color: #041E42; }
+.fw-chip-sug { box-shadow: 0 0 0 1.5px var(--gold), 0 2px 0 1px var(--lip); }
+.fw-chip-on, .org-small.fw-chip-on[aria-pressed="true"] { background: var(--gold); color: #041E42; box-shadow: 0 0 0 1px #C48A2A; }
 .fw-chip-more { color: var(--quiet, #555E70); }
-/* one row on a phone; the shadow hides text scrolling past under the buttons */
-.fw-bar { flex-wrap: nowrap; box-shadow: 0 48px 0 var(--ground, #FFFFFF); }
+/* one row on a phone, two when the words don't fit; the shadow hides text scrolling past under the buttons */
+.fw-bar { flex-wrap: wrap; box-shadow: 0 48px 0 var(--ground, #FFFFFF); }
 .fw-bar .org-btn { flex: 1 1 auto; padding: 10px 8px; }
 /* labels: wrap however long, and readable on the dark ground */
 .org-section[class*="fw-"] .org-section-head { flex-wrap: wrap; }
@@ -35,3 +35,23 @@
 :root[data-theme="dark"] .org-section[class*="fw-"] .org-label { color: var(--accent, #D79E39); }
 /* the sentence beside this line that was left out */
 .fw-near { display: block; margin-top: 2px; font-size: 13px; line-height: 1.4; color: var(--quiet, #555E70); font-style: italic; overflow-wrap: anywhere; }
+
+/* Framework | Videos, two readings of the same answer; the one showing is pressed on */
+.fw-tabs { display: flex; gap: 10px; margin: 0 0 16px; }
+.fw-tab { flex: 1 1 0; }
+.fw-tab[aria-pressed="true"] { background: var(--on); color: var(--on-ink); box-shadow: 0 0 0 1px var(--on), 0 2px 0 var(--on-lip); }
+.fw-attach-all { width: 100%; margin: 0 0 14px; }
+
+/* Videos view: each video is a key that opens into its script */
+.vd-card { margin: 0 0 12px; border-radius: 4px; background: var(--key); box-shadow: 0 0 0 1px var(--edge), 0 2px 0 var(--lip), 0 18px 36px -12px var(--float); }
+.vd-top { display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 60px; padding: 12px 14px; text-align: left; background: none; border: 0; border-radius: 4px; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
+.vd-top.dn { transform: translateY(2px) scale(.99); }
+.vd-name { font-weight: 700; font-size: 17px; line-height: 1.3; overflow-wrap: anywhere; }
+.vd-meta { font-size: 14px; color: var(--quiet); }
+.vd-body { padding: 0 14px 14px; }
+.vd-body > .org-btn { width: 100%; margin-top: 12px; }
+.vd-part { padding: 10px 0 2px; border-top: 1px solid var(--hair); }
+.vd-part-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.vd-part .org-line, .fw-card .org-line { border-top: 0; padding: 6px 0; }
+.vd-out { background: transparent; box-shadow: none; color: var(--quiet); }
+@media (pointer: coarse) { .vd-out { min-height: 44px; margin: -6px -8px -6px 0; } }

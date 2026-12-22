@@ -33,6 +33,8 @@
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
   function isWide() { return window.matchMedia('(min-width: 820px)').matches; }
+  /* movement lives in motion.js; every call here is skipped when that file is missing */
+  function move(name) { var m = BC.motion; if (m && m[name]) m[name].apply(m, Array.prototype.slice.call(arguments, 1)); }
   function byUpdated(a, b) { return b.updatedAt - a.updatedAt; }
 
   /* ---------- toast ---------- */
@@ -57,6 +59,7 @@
       toastEl.appendChild(a);
     }
     toastEl.hidden = false;
+    move('rise', toastEl, 12);
     toastTimer = setTimeout(hideToast, opts.actionLabel ? 8000 : 4500);
   }
   function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; }
@@ -86,6 +89,7 @@
     panelEl.hidden = false;
     app.classList.add('panel-open');
     body.scrollTop = 0;
+    if (!isWide()) move('sheet', panelEl);
     return handle;
   }
   $('panel-close').addEventListener('click', function () { if (state.panel) closePanelInternal(); });
@@ -148,7 +152,7 @@
     var main = h('span', { class: 'row-main' });
     main.appendChild(h('span', { class: 'row-title' }, BC.util.title(n)));
     var pv = preview(n);
-    main.appendChild(h('span', { class: 'row-preview' }, pv || ' '));
+    if (pv) main.appendChild(h('span', { class: 'row-preview' }, pv));
     var meta = h('span', { class: 'row-meta' });
     if (n.pinned) meta.appendChild(pinMark());
     meta.appendChild(h('span', { class: 'row-date' }, BC.util.fmtDate(n.updatedAt)));
@@ -185,6 +189,7 @@
     clear(listEl);
     listEl.appendChild(frag);
     swReapply();
+    move('sweep', listEl);   /* only while the rows are still arriving */
   }
 
   listEl.addEventListener('click', function (e) {
@@ -328,15 +333,19 @@
     back.addEventListener('click', function (e) { if (e.target === back) closeMoveSheet(); });
     app.appendChild(back);
     sheetEl = back;
+    move('sheet', sheet);
   }
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && sheetEl) closeMoveSheet(); });
 
   document.querySelectorAll('.seg-btn').forEach(function (b) {
     b.addEventListener('click', function () {
       swClose(false);
+      var same = state.shelf === b.getAttribute('data-shelf') && !state.query;
       state.shelf = b.getAttribute('data-shelf');
       if (state.query) { state.query = ''; searchEl.value = ''; }
-      renderList();
+      renderShelves();   /* the tab answers at once; the list pours in behind it */
+      if (same || !BC.motion) { renderList(); return; }
+      BC.motion.pour(listEl, function () { renderList(); listEl.scrollTop = 0; });
     });
   });
   searchEl.addEventListener('input', function () { swClose(false); state.query = searchEl.value; renderList(); });
@@ -1002,7 +1011,14 @@
   };
 
   /* ---------- open / close notes ---------- */
-  function setScreen(s) { app.setAttribute('data-screen', s); }
+  /* on a phone the tapped row opens into the note, and the note closes back into its row */
+  function setScreen(s) {
+    var was = app.getAttribute('data-screen');
+    app.setAttribute('data-screen', s);
+    if (was === s || isWide()) return;
+    var li = state.zoomId && swLi(state.zoomId);
+    move('zoom', app, li && li.querySelector('.row'), s === 'editor');
+  }
   function flushEditor() {
     if (state.saveTimer) { clearTimeout(state.saveTimer); state.saveTimer = null; }
     if (!state.current) return;
@@ -1080,6 +1096,7 @@
     lastSel = null;
     showStyles(false);
     showEditorBody(true);
+    state.zoomId = id;
     setScreen('editor');
     closeMenu();
     renderMeta(); renderList();
@@ -1236,6 +1253,7 @@
     flushEditor();
     buildMenu();
     moreMenu.hidden = false;
+    move('drop', moreMenu);
     moreBtn.setAttribute('aria-expanded', 'true');
   });
   document.addEventListener('click', function (e) {
@@ -1263,6 +1281,14 @@
   BC.ui.toast = toast;
   BC.ui.openPanel = openPanel;
   BC.ui.openNote = function (id) { openNote(id); };
+  BC.ui.openShelf = function (shelf) {   /* the list, on that tab, with its rows arriving */
+    if (SHELVES.indexOf(shelf) < 0) return;
+    state.shelf = shelf;
+    if (state.query) { state.query = ''; searchEl.value = ''; }
+    if (state.current) closeEditor(); else renderList();
+    listEl.scrollTop = 0;
+    move('arrive', listEl);
+  };
   BC.ui.currentNoteId = function () { return state.current; };
   BC.ui.flushEditor = flushEditor;
 
@@ -1342,5 +1368,6 @@
     showEditorBody(false);
     setScreen('list');
     renderAll();
+    move('arrive', listEl);
   });
 })();

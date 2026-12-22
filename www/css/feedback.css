@@ -1,5 +1,5 @@
 /* Settings panel: feedback box (2026-12-17) */
-.settings-btn { width: 40px; height: 36px; align-self: center; }
+.settings-btn { width: 44px; height: 44px; align-self: center; }
 .selecting .settings-btn { display: none; }
 .fb { display: flex; flex-direction: column; gap: 8px; }
 .fb-label {

@@ -137,13 +137,14 @@
   }
 
   /* ---------- sample ---------- */
+  sampler.oneShot = true;   // the whole answer comes at the end; nothing to watch on the way
   function sampler(prompt, opts) {
     return call('POST', '/v1/sample', { prompt: String(prompt) }, opts && opts.signal).then(function (r) {
       return { text: r && typeof r.text === 'string' ? r.text : '' };
     }, function (e) {
       if (e && e.name === 'AbortError') throw e;
       var err = new Error('sample failed');
-      err.code = e && e.serverCode === 'rate_limited' ? 'rate_limited' : 'unavailable';
+      err.code = e && (e.serverCode === 'rate_limited' || e.serverCode === 'refused') ? e.serverCode : 'unavailable';
       throw err;
     });
   }

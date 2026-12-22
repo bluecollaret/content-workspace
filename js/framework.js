@@ -14,12 +14,13 @@
   }
 
   /* ---------- what the tags mean ----------
-     PLACEHOLDERS (2026-12-16). Paul has not defined strategy, tactic and micro tactic yet. These meanings and
-     examples are Claude's stand-ins, not his: replace the text here and nothing else needs to change. */
+     "means" is Paul's own wording (2026-12-19, the same four levels as framework-tree/RULES.md). The examples are
+     Claude's, there to show the kind of line; swap one here and nothing else needs to change. */
   var DEFINITIONS = {
-    strategy: { means: "the big idea or approach: what he believes works, and why", example: "Easy days exist so the hard days can be hard." },
-    tactic: { means: "a thing the runner does to carry out a strategy", example: "Run your easy days slow enough to talk." },
-    micro: { means: "one small, exact detail that makes a tactic work: a number, a cue, a check, a tool", example: "Say one full sentence out loud every mile." },
+    philosophy: { means: "what I believe about training and why" },
+    strategy: { means: "the broad approach that follows from a philosophy", example: "Easy days exist so the hard days can be hard." },
+    tactic: { means: "a specific method that carries out a strategy", example: "Run your easy days slow enough to talk." },
+    micro: { means: "the small, exact detail of how a tactic is done", example: "Say one full sentence out loud every mile." },
   };
   var NAMES = { hook: "Hook", strategy: "Strategy", tactic: "Tactic", micro: "Micro tactic", story: "Story", cta: "CTA" };
 
@@ -35,24 +36,26 @@
       "You are sorting a running coach's own messy notes into a framework for him. You may only SPLIT, TAG, ORDER, LABEL and SUGGEST. He speaks from words he wrote himself, so his wording must survive untouched.\n\n" +
       "Rules:\n" +
       "1. Every line you return must be copied from his notes word for word. Never add a word, swap a word, fix grammar or spelling, or merge two lines into a new sentence.\n" +
-      "2. Split a long run-on into separate lines at natural breaks when its parts have different tags. When you split, the only words you may drop are bare fillers at the very start or end of a line (\"and\", \"like\", \"you know\", \"okay\", \"um\"). Keep his bridge words (\"but\", \"because\", \"so\", \"first thing\") and his hedges (\"I think\", \"maybe\", \"most\", \"usually\", \"if\", \"unless\") on the line they belong to. A line that leans on the one before it (\"that\", \"which\", \"it\", \"but\") stays right after it, in the same item. So does a short sentence that limits, finishes or takes back the one before it (\"Not always but usually.\", \"Way too much.\", \"That's not optional.\"): place both, one after the other. If you split one sentence, its pieces stay next to each other in the same list, in his order. When you can't keep the pieces together, don't split.\n" +
+      "2. Split a long run-on into separate lines at natural breaks when its parts have different tags. When you split, the only words you may drop are bare fillers at the very start or end of a line (\"and\", \"like\", \"you know\", \"okay\", \"um\"). Keep his bridge words (\"but\", \"because\", \"so\", \"first thing\") and his hedges (\"I think\", \"maybe\", \"most\", \"usually\", \"if\", \"unless\") on the line they belong to. A line that leans on the one before it (\"that\", \"which\", \"it\", \"but\", \"or\") stays right after it, in the same item. \"Or they...\" answers the line it followed: keep the two together, and if you can't, make neither one the hook. So does a short sentence that limits, finishes or takes back the one before it (\"Not always but usually.\", \"Way too much.\", \"That's not optional.\"): place both, one after the other. If you split one sentence, its pieces stay next to each other in the same list, in his order. When you can't keep the pieces together, don't split.\n" +
       "3. Each line gets exactly one tag and appears exactly once. Never return the same line twice.\n" +
       "4. The tags:\n" +
       "   - hook: the one or two lines that grab the right runner, by calling out who this is for or naming a problem that runner has.\n" +
-      "   - strategy: " + d.strategy.means + ". Example of the kind of line: \"" + d.strategy.example + "\"\n" +
+      "   - strategy: " + d.strategy.means + ". Example of the kind of line: \"" + d.strategy.example + "\" (A philosophy is \"" + d.philosophy.means + "\". It has no tag of its own: a line that states one goes first in the lines of the strategy that follows from it.)\n" +
       "   - tactic: " + d.tactic.means + ". Example: \"" + d.tactic.example + "\"\n" +
       "   - micro tactic: " + d.micro.means + ". Example: \"" + d.micro.example + "\"\n" +
       "   - story: something that happened to a runner, a group or him (a race, a day, a season). Keep its lines together, in the order he told them.\n" +
       "   - cta: what he asks the viewer to do next (comment, follow, send it to someone, sign up, try it this week).\n" +
+      "   To tell the levels apart, ask his line \"why?\" and \"how?\". Why moves you up a level: the line that answers why he does a tactic is its strategy. How moves you down: the line that says exactly how a tactic is done is its micro tactic.\n" +
       "   The examples only show the kind of line. They are not his words: never return them.\n" +
-      "5. ORDER: the hook, then each strategy with the tactics that carry it out under it, then the cta. Put strategies and tactics in the order a runner would need them; when two orders work equally well, keep his.\n" +
+      "5. ORDER: the hook, then each strategy with the tactics that carry it out under it, then the cta. A tactic goes under the strategy that is his reason for it, not one that only shares its topic. Put strategies and tactics in the order a runner would need them; when two orders work equally well, keep his.\n" +
       "6. A tactic with no strategy line of his goes under a strategy whose \"lines\" is []. Never write the missing strategy. If he has no hook or no cta, return [] for it.\n" +
-      "7. Micro tactics and stories are NOT placed under a tactic. Return each one in its own list, and in \"fits\" give the ids of the tactics it could attach to, best first, three at most. Suggest only a tactic it truly helps or proves. If none fits, return [].\n" +
-      "8. LABELS: give each strategy and each tactic a label of 2 to 5 words in sentence case, plain words he would use. Labels are yours; the lines are his. Give every tactic its own id: \"t1\", \"t2\", and so on.\n" +
+      "7. Micro tactics and stories are NOT placed under a tactic. Return each one in its own list, and in \"fits\" give the ids of the tactics it could attach to, best first, three at most. Suggest only a tactic it truly helps or proves. If none fits, return []. \n" +
+      "8. LABELS: give each strategy and each tactic a label of 2 to 5 words in sentence case, plain words he would use. Labels are yours; the lines are his. Give every strategy its own id (\"s1\", \"s2\") and every tactic its own id (\"t1\", \"t2\").\n" +
       "9. Lose nothing. Place every line of his that says something about the topic, even when it is an aside or a second topic. Only a line that repeats one you placed, or a note to himself about the video, may stay out, and it goes in \"left_out\", word for word.\n" +
-      "10. No intro, no transitions, no summary, no advice, no new sentences of any kind.\n\n" +
+      "10. VIDEOS: in \"videos\", say how he would film this note, by what each part is for. One video makes one point a runner can use. Each has a label (same rule as above) and \"of\": the ids it is made from, in the order he would say them out loud: a line that brings up a subject (\"also want to talk about shoes\") comes before any line that already assumes it. A tactic with enough of his words to stand by itself is its own video. Tactics that are only a few words each, or that only work as a list, belong together in one. A strategy with no tactics, and enough to say, is its own video. If the note is plainly one video, return one. Every strategy and tactic is in at least one video. In \"hook\" give the numbers of his hook lines (1 for the first) that would open this video for the right runner, or [] when none is about it.\n" +
+      "11. No intro, no transitions, no summary, no advice, no new sentences of any kind.\n\n" +
       "Answer with one JSON object only, no code fence, nothing before or after it, and no second version:\n" +
-      "{\"hook\":[\"...\"],\"strategies\":[{\"label\":\"...\",\"lines\":[\"...\"],\"tactics\":[{\"id\":\"t1\",\"label\":\"...\",\"lines\":[\"...\"]}]}],\"micro_tactics\":[{\"lines\":[\"...\"],\"fits\":[\"t1\"]}],\"stories\":[{\"lines\":[\"...\"],\"fits\":[\"t1\"]}],\"cta\":[\"...\"],\"left_out\":[\"...\"]}\n\n" +
+      "{\"hook\":[\"...\"],\"strategies\":[{\"id\":\"s1\",\"label\":\"...\",\"lines\":[\"...\"],\"tactics\":[{\"id\":\"t1\",\"label\":\"...\",\"lines\":[\"...\"]}]}],\"micro_tactics\":[{\"lines\":[\"...\"],\"fits\":[\"t1\"]}],\"stories\":[{\"lines\":[\"...\"],\"fits\":[\"t1\"]}],\"cta\":[\"...\"],\"videos\":[{\"label\":\"...\",\"of\":[\"s1\",\"t1\"],\"hook\":[1]}],\"left_out\":[\"...\"]}\n\n" +
       (multi ? "The line \"" + C.SOURCE_MARKER + "\" only separates different notes. It is not his words: never return it.\n\n" : "") +
       "HIS NOTES:\n<<<\n" + text + "\n>>>"
     );
@@ -445,9 +448,12 @@
 
     var hook = slot(parsed.hook);
     var byId = Object.create(null), n = 0;
+    var stratById = Object.create(null);
     var strategies = parsed.strategies.filter(function (s) { return s && typeof s === "object"; }).map(function (s) {
+      var own = slot(s.lines), sid = str(s.id);
+      if (sid && !stratById[sid]) stratById[sid] = own;
       return {
-        label: labelOf(s.label), slot: slot(s.lines),
+        label: labelOf(s.label), slot: own,
         tactics: list(s.tactics).filter(function (t) { return t && typeof t === "object"; }).map(function (t) {
           var tac = { key: "k" + (++n), label: labelOf(t.label) || "Tactic " + n, slot: slot(t.lines) };
           var id = str(t.id);
@@ -464,6 +470,16 @@
       });
     }
     var items = loose("micro", parsed.micro_tactics).concat(loose("story", parsed.stories));
+    // How he'd film it (Videos view): labels and ids only, so nothing here can put a word in his mouth.
+    function keysOf(ids) {
+      var out = [];
+      list(ids).forEach(function (id) { var k = byId[str(id)] || stratById[str(id)]; if (k && out.indexOf(k) < 0) out.push(k); });
+      return out;
+    }
+    var videos = list(parsed.videos).filter(function (v) { return v && typeof v === "object"; }).map(function (v) { 
+      // his hook lines by number; kept as their words, because the check can split or merge a line
+      return { label: labelOf(v.label), of: keysOf(v.of), hook: !Array.isArray(v.hook) ? null : v.hook.map(function (n) { return C.tokenize(str(list(parsed.hook)[Number(n) - 1])).join(" "); }).filter(Boolean) };
+    });
     var cta = slot(parsed.cta);
 
     // the same word check as Outline and Script order, unchanged
@@ -486,7 +502,7 @@
       var good = (checked[s.label] || []).slice(), out = [];
       s.items.forEach(function (it) {
         // held back like any changed line; its whole sentence is in Left out, in his wording
-        if (it.held) out.push({ text: it.text, kind: "changed", reason: it.held, cut: "", parts: null, unknown: [] });
+        if (it.held) out.push({ text: it.text, kind: "changed", reason: it.held, his: !!it.at, cut: "", parts: null, unknown: [] });
         else if (good.length && good[0].text === it.text) {
           var l = good.shift();
           if (l.kind !== "changed" && it.at) it.at.forEach(function (p) { placed[p] = true; });
@@ -582,7 +598,7 @@
     function notHisLine(label, key) {
       var w = C.tokenize(label).join(" ");
       if (!w || left.sentences.indexOf(w) < 0) return label;
-      var mine = sections.filter(function (x) { return x.label === key; })[0].items;
+      var block = sections.filter(function (x) { return x.label === key; })[0], mine = block ? block.items : [];
       // held lines count too: one tap on Keep puts them under this label
       var his = mine.length && mine.every(function (it) { return it.at && over(sent[it.at[0]]).some(function (g) { return !g.after && ts.tokens.slice(g.a, g.b + 1).join(" ") === w; }); });
       return his ? label : "";
@@ -687,10 +703,10 @@
     });
     strategies = strategies.filter(function (s) { return s.lines.length || s.tactics.length; });
     var live = Object.create(null);
-    strategies.forEach(function (s) { s.tactics.forEach(function (t) { live[t.key] = true; }); });
+    strategies.forEach(function (s) { live[s.slot] = true; s.tactics.forEach(function (t) { live[t.key] = true; }); });
     items.forEach(function (it) { it.lines = linesOf(it.slot); it.fits = it.fits.filter(function (k) { return live[k]; }); });
 
-    return { hook: linesOf(hook), strategies: strategies, loose: items.filter(function (it) { return it.lines.length; }), cta: linesOf(cta), leftOut: left.list, small: left.small, skipped: skipped };
+    return { hook: linesOf(hook), videos: videos.map(function (v) { return { label: v.label && notHisLine(v.label, ""), of: v.of.filter(function (k) { return live[k]; }), hook: v.hook }; }).filter(function (v) { return v.of.length; }), strategies: strategies, loose: items.filter(function (it) { return it.lines.length; }), cta: linesOf(cta), leftOut: left.list, small: left.small, skipped: skipped };
   }
 
   // Every word of his that is not in a placed line, in his wording. The shared check lets cuts of 1-3 words go
@@ -740,6 +756,7 @@
   // One tap: attach to a tactic, or take it off again. The item is one thing that points at its tactics, so
   // attaching to three tactics never makes a second copy of his words.
   function toggle(fw, item, key) {
+    item.touched = true;   // his choice now, so the Videos view stops using the suggestion
     var i = item.on.indexOf(key);
     if (i >= 0) { item.on.splice(i, 1); return; }
     var order = tacticsOf(fw).map(function (t) { return t.key; });
@@ -804,6 +821,19 @@
   function show(fw, ui) {
     var h = ui.h, btn = ui.btn;
     var openItem = null;   // the loose item whose full tactic list is open
+    var view = BC.videos && ui.view === "videos" ? "videos" : "framework";
+    var vstate = {};       // what is open and saved in the Videos view
+
+    // A long stretch he has already read in full on this screen is named by its first words after that.
+    var nearShown = Object.create(null);
+    function shortly(text) {
+      return text.replace(/\u201c([^\u201d]+)\u201d/g, function (all, q) {
+        var w = q.split(" ");
+        if (w.length <= 10) return all;
+        if (!nearShown[q]) { nearShown[q] = true; return all; }
+        return "\u201c" + w.slice(0, 6).join(" ") + "\u2026\u201d (shown in full above)";
+      });
+    }
 
     function lineRow(line) {
       var row = h("div", "org-line org-line-" + line.kind + (line.kind === "changed" && !line.keep ? " org-dropped" : ""));
@@ -816,7 +846,7 @@
         cut.appendChild(h("s", "org-cut-words", line.cut));
         txt.appendChild(cut);
       }
-      if (line.near) txt.appendChild(h("span", "fw-near", line.near));
+      if (line.near) txt.appendChild(h("span", "fw-near", shortly(line.near)));
       row.appendChild(txt);
       if (line.kind === "trimmed" || line.kind === "changed") {
         var side = h("span", "org-line-side");
@@ -871,9 +901,50 @@
       return card;
     }
 
+    // Framework | Videos: two readings of the same answer
+    function tabs() {
+      var row = h("div", "fw-tabs", null, { role: "group", "aria-label": "View" });
+      [["framework", "Framework"], ["videos", "Videos"]].forEach(function (v) {
+        var b = btn(v[1] + (v[0] === "videos" ? " (" + BC.videos.videosOf(fw).filter(function (x) { return !x.long && !x.waiting; }).length + ")" : ""), "fw-tab", "fw-view-" + v[0], function () {
+          if (view === v[0]) return;
+          var swap = function () { view = v[0]; render(); var s = scroller(); if (s) s.scrollTop = 0; };
+          if (BC.motion) BC.motion.pour(ui.body, swap); else swap();
+        });
+        b.setAttribute("aria-pressed", view === v[0] ? "true" : "false");
+        row.appendChild(b);
+      });
+      return row;
+    }
+
+    function bar(label, disabled, save) {
+      var row = h("div", "org-bar fw-bar");
+      var s = btn(label, "org-btn-gold", "org-save", save);
+      s.disabled = !!disabled;
+      row.appendChild(s);
+      row.appendChild(btn("Try again", "", "org-retry", ui.onRetry));
+      row.appendChild(btn("Discard", "", "org-discard", ui.onDiscard));
+      return row;
+    }
+
     function render() {
       var keepScroll = scroller(), at = keepScroll ? keepScroll.scrollTop : 0;
       ui.clear(ui.body);
+      nearShown = Object.create(null);
+      if (BC.videos) ui.body.appendChild(tabs());
+      if (view === "videos") {
+        var act = BC.videos.draw({ fw: fw, ui: ui, box: ui.body, lineRow: lineRow, render: render, state: vstate });
+        leftOutBox();
+        ui.body.appendChild(bar(act.label, act.disabled, act.save));
+        if (keepScroll) keepScroll.scrollTop = at;
+        // the card he tapped stays under his finger, even when the open one above it closes
+        if (keepScroll && vstate.moved && typeof vstate.tapY === "number") {
+          var tapped = Array.prototype.filter.call(ui.body.querySelectorAll(".vd-card"), function (c) { return c.getAttribute("data-video") === vstate.moved; })[0];
+          if (tapped) keepScroll.scrollTop += tapped.getBoundingClientRect().top - vstate.tapY;
+          vstate.tapY = null;
+        }
+        if (BC.motion && vstate.moved) { BC.motion.slideOpen(ui.body, vstate.moved); vstate.moved = null; }
+        return;
+      }
       var tactics = tacticsOf(fw), byKey = Object.create(null);
       tactics.forEach(function (t) { byKey[t.key] = t; });
       var looseLeft = fw.loose.filter(function (it) { return !it.on.length; }).length;
@@ -916,9 +987,17 @@
 
       if (fw.loose.length) {
         ui.body.appendChild(h("h4", "org-part fw-loose-head", "Micro tactics and stories: " + (looseLeft ? looseLeft + " loose" : "all attached")));
+        var fit = BC.videos ? fw.loose.filter(BC.videos.canAttach).length : 0;
+        if (fit > 1) ui.body.appendChild(btn("Attach " + fit + " to their best fit", "fw-attach-all", "fw-attach-all", function () { BC.videos.attachBest(fw); render(); }));
         fw.loose.forEach(function (it) { ui.body.appendChild(looseCard(it, tactics)); });
       }
 
+      leftOutBox();
+      ui.body.appendChild(bar("Save", false, function () { ui.onSave(toText(fw)); }));
+      if (keepScroll) keepScroll.scrollTop = at;
+    }
+
+    function leftOutBox() {
       if (fw.leftOut.length || fw.small.length || fw.skipped.length) {
         var lo = h("div", "org-leftout");
         lo.appendChild(h("h4", "org-lo-head", "Left out (still in your original)"));
@@ -934,13 +1013,6 @@
         if (fw.skipped.length) lo.appendChild(h("p", "fw-hint", "Skipped, read as tags from an earlier framework: " + fw.skipped.join(" \u00b7 ")));
         ui.body.appendChild(lo);
       }
-
-      var bar = h("div", "org-bar fw-bar");
-      bar.appendChild(btn("Save", "org-btn-gold", "org-save", function () { ui.onSave(toText(fw)); }));
-      bar.appendChild(btn("Try again", "", "org-retry", ui.onRetry));
-      bar.appendChild(btn("Discard", "", "org-discard", ui.onDiscard));
-      ui.body.appendChild(bar);
-      if (keepScroll) keepScroll.scrollTop = at;
     }
     // the part of the screen that scrolls, so a tap on a chip doesn't throw him back to the top
     function scroller() { return typeof document.getElementById === "function" ? document.getElementById("panel-body") : null; }

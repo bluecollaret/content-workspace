@@ -99,6 +99,7 @@
     };
   }
   /* Edit times: this device's clock, corrected by the server's when remote.js has measured it (more than 1 s off). */
+  var lastMade = 0;
   function now() {
     var o = Number(BC.clockOffset);
     if (!isFinite(o)) o = Number(lsGet('bcws.clock.v1')) || 0;
@@ -374,7 +375,7 @@
     get: function (id) { return byId[id] || null; },
     create: function (o) {
       o = o || {};
-      var t = now();
+      var t = lastMade = Math.max(now(), lastMade + 1);   /* several made in one tap keep their order in the list */
       var n = {
         id: newId(),
         shelf: SHELVES.indexOf(o.shelf) >= 0 ? o.shelf : 'thoughts',

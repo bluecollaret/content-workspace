@@ -355,13 +355,14 @@
       "3. Keep his hedges and qualifiers on the line they belong to: \"I think\", \"maybe\", \"probably\", \"most\", \"usually\", \"not always\", \"if...\", \"unless...\". Cutting one changes what he means.\n" +
       "4. Sort his lines into three parts: hook, middle, end. Every part holds only his lines. If none of his lines fits a part, leave that part empty ([]); never write one. An empty part tells him what he still has to write.\n" +
       "5. HOOK: the one or two lines of his that grab the right runner: a line that calls out who this is for (\"high schoolers\", \"if you run your easy days...\") or names a problem or topic that runner cares about. Move it, never copy it. Before you take a line for the hook, read the line next to it in his note: if the two make one thought (a claim and its reason, a fact and what it means, \"X. Or Y.\"), they move together, both into the hook or both into the middle. If his own first line does the job, prefer it. If no line of his does that, the hook is empty.\n" +
-      "6. MIDDLE: group his lines by idea. A group is one idea, and a line goes with its group even if he said it far from the rest. A line that leans on the line before it (\"that\", \"which\", \"so\", \"it\", \"but\", \"or\", \"not always\") stays right after that line. If you split one sentence of his into two lines, keep them next to each other. Give each group a shape that matches what his lines already are: \"list\" (separate points, each followed by its example), \"steps\" (things to do, in the order they are done; keep a promised list like \"first thing, second thing\" together and in order), \"story\" (see rule 7), or \"point\" (a claim with its reason and example) when none of those fits. Inside a group: claim, then why it is true, then his example, then what to do. Order the groups: the problem or big claim first, then what it costs or why it matters, then the fixes or steps in the order they happen. When two orders work equally well, keep his.\n" +
+      "6. MIDDLE: group his lines by idea. A group is one idea, and a line goes with its group even if he said it far from the rest. A line that leans on the line before it (\"that\", \"which\", \"so\", \"it\", \"but\", \"or\", \"not always\") stays right after that line. If you split one sentence of his into two lines, keep them next to each other. His line breaks mean something too: when he typed two or three sentences on one line of a note he broke into lines, they are one thought, so they stay side by side in the same part, hook and end included. Give each group a shape that matches what his lines already are: \"list\" (separate points, each followed by its example), \"steps\" (things to do, in the order they are done; keep a promised list like \"first thing, second thing\" together and in order), \"story\" (see rule 7), or \"point\" (a claim with its reason and example) when none of those fits. Inside a group: claim, then why it is true, then his example, then what to do. Order the groups: the problem or big claim first, then what it costs or why it matters, then the fixes or steps in the order they happen. When two orders work equally well, keep his.\n" +
       "7. STORIES: anything that happened to a runner, a group or him (a race, a day, a season) is a story. Keep its lines in the order he told it, and put it right before or right after the point it proves. Split a story into its parts, one group each, with shape \"story\" and \"part\" set to: \"before\" (where, who, what things were like), \"wall\" (what went wrong or was hard), \"turn\" (what changed, what was realized or tried), \"after\" (what happened, the result). Return all four parts in that order; a part he never told gets \"lines\": [] so he sees what is missing.\n" +
       "8. BRIDGES: for every middle group after the first, set \"link\" to how it connects to the group before it: \"challenges\" (it pushes back on or turns the last part, a \"but\" bridge), \"supports\" (it gives the reason or proof for the last part, a \"because\" bridge), or \"next\" (it is the next step, point or moment). If he has his own bridge line or word (\"but\", \"because\", \"the reason is\", \"first thing\", \"that's when\"), put that line first in the group it leads into. Never write a bridge.\n" +
       "9. Label each middle group with 2 to 5 words in sentence case, plain words he would use (\"Why easy days\", \"The 10 percent rule\"). Labels are yours; the lines are his. If his notes already have headings, keep those groups and use each heading word for word as its label. Never label a group Hook, Intro, Story, Payoff, Conclusion or Step 1.\n" +
-      "10. END: the line it lands on: his clearest short statement of the point (\"It works.\") or of what to do (\"Don't race the long run.\"). Look at his last few lines first; take a line from the middle of his note only when nothing he wrote later lands it. The end never takes half of a thought whose other half sits in the hook or the middle (the same next-line test as the hook), never cuts a piece off one of his lines, and never takes a tip that is one of several in a group. Leave the end empty only when every line he wrote is setup, story or detail.\n" +
+      "10. END: the line it lands on: his clearest short statement of the point (\"It works.\") or of what to do (\"Don't race the long run.\"). Look at his last few lines first; take a line from the middle of his note only when nothing he wrote later lands it. The end never takes half of a thought whose other half sits in the hook or the middle (the same next-line test as the hook), never cuts a piece off one of his lines, and never takes a tip that is one of several in a group. Test it: said last, with nothing after it, would it sound finished? A line that opens a new idea, asks a question, or only adds one more fact would not. If nothing he wrote passes, leave the end empty: that is a right answer, and it shows him what he still has to write.\n" +
       "11. Lose nothing. Any line of his you do not place goes in \"left_out\", word for word. If he said the same thing twice, keep the stronger wording and put the other in \"left_out\". Lines that are notes to himself about the video rather than the topic (\"I think that's the video\", \"not sure if this is one video or two\") go in \"left_out\".\n" +
-      "12. No intro, no transitions, no summary, no advice, no new sentences of any kind.\n\n";
+      "12. No intro, no transitions, no summary, no advice, no new sentences of any kind.\n" +
+      "13. Last check, before you answer: walk through his note from the top, each line with the one after it. Where the second explains, finishes, answers or turns the first, make sure the two sit side by side in your answer, in that order.\n\n";
     if (mode === "outline") {
       p += "This is a talk-through he can skim while speaking. Keep every idea in his notes.\n\n";
     } else {
@@ -442,10 +443,19 @@
     return BC.cap("sample");
   }
 
-  function callClaude(prompt, signal) {
+  var CLAUDE_MODEL = "claude-opus-5-6", CLAUDE_EFFORT = "low";
+
+  // With nothing new from Claude for this long, say it is slow, then stop waiting. A usual answer takes 7 to 30 seconds.
+  // Through the sync server nothing arrives until the whole answer does, so a long note there gets longer.
+  var SLOW_MS = 30000, GIVE_UP_MS = 120000, ONE_SHOT_SLOW_MS = 60000, ONE_SHOT_GIVE_UP_MS = 300000;
+
+  function callClaude(prompt, signal, onText, onWay) {
     return getSample().then(function (fn) {
+      if (fn && onWay) onWay(!!fn.oneShot);
       if (!fn) { var e = new Error("unavailable"); e.code = "unavailable"; throw e; }
-      return fn(prompt, { modelTier: "default", cache: false, signal: signal });
+      // model: Paul asked for Opus 5.6 by name (2026-12-21); where it can't answer, the page falls back to modelTier.
+      // The sync server picks its own model (ORGANIZE_MODEL) and ignores these.
+      return fn(prompt, { model: CLAUDE_MODEL, effort: CLAUDE_EFFORT, modelTier: "default", cache: false, signal: signal, onText: onText });
     }).then(function (res) { return res && typeof res === "object" ? res.text : res; });
   }
 
@@ -491,10 +501,17 @@
         body.appendChild(copyButton());
         return;
       }
-      row.appendChild(btn("Outline", "", "org-mode-outline", function () { run("outline"); }));
-      row.appendChild(btn("Script order", "", "org-mode-script", function () { run("script"); }));
-      if (BC.framework) row.appendChild(btn("Framework", "", "org-mode-framework", function () { run("framework"); }));
-      if (!multi) row.appendChild(btn("3 hooks", "", "org-mode-hooks", function () { run("hooks"); }));
+      function choice(name, says, id, m) {
+        var b = btn("", "org-choice", id, function () { run(m); });
+        b.appendChild(h("span", "org-choice-name", name));
+        b.appendChild(h("span", "org-choice-says", says));
+        row.appendChild(b);
+      }
+      choice("Outline", "A talk-through to skim while you speak", "org-mode-outline", "outline");
+      choice("Script order", "One short video, hook to finish", "org-mode-script", "script");
+      if (BC.framework) choice("Framework", "Strategy, tactics, micro tactics and stories", "org-mode-framework", "framework");
+      if (BC.videos) choice("Videos", multi ? "These notes split into separate scripts" : "This note split into separate scripts", "org-mode-videos", "videos");
+      if (!multi) choice("3 hooks", "Three opening lines, drafted by Claude", "org-mode-hooks", "hooks");
       body.appendChild(row);
       getSample().then(function (fn) {
         if (closed || fn) return;
@@ -504,14 +521,62 @@
       });
     }
 
-    function showRunning() {
+    // While Claude works: his own words, quiet, each stretch coming up to full ink as it lands in the answer. Where
+    // the answer can't be watched as it is written (the sync server), they wait with the seconds counting.
+    function showRunning(m) {
       clear(body);
-      body.appendChild(h("p", "org-note org-working", "Claude is arranging your words…"));
+      var head = h("p", "org-note org-working", "Reading your words\u2026");
+      head.setAttribute("role", "status");
+      body.appendChild(head);
+      var secs = h("p", "org-secs", "");
+      body.appendChild(secs);
+      var rows = [], box = h("div", "org-wait");
+      if (m !== "hooks") {
+        source.split(/\n+/).forEach(function (t) {
+          if (!tokenize(t).length || MARKER_RE.test(t) || rows.length >= 120) return;
+          var line = h("p", "org-wait-line"), ws = t.replace(/^#+\s+/, "").trim().split(/\s+/);
+          for (var i = 0; i < ws.length; i += 7) {   // a dictated run-on lights up a stretch at a time
+            var piece = ws.slice(i, i + 7).join(" "), el = h("span", "", piece + " ");
+            rows.push({ el: el, key: " " + tokenize(piece).slice(0, 4).join(" ") + " ", on: false });
+            line.appendChild(el);
+          }
+          box.appendChild(line);
+        });
+      }
       body.appendChild(btn("Cancel", "", "org-cancel", function () {
         if (ctrl) { try { ctrl.abort(); } catch (e) {} }
         ctrl = null;
         showChooser();
       }));
+      body.appendChild(box);
+      var t0 = Date.now(), last = t0, quiet = 0, local = ctrl, oneShot = false;
+      (function tick() {
+        if (closed || ctrl !== local || secs.stopped) return;
+        var now = Date.now(), s = Math.round((now - t0) / 1000);
+        quiet += Math.min(now - last, 2000);   // a phone asleep in his pocket is not Claude being slow
+        last = now;
+        if (quiet >= (oneShot ? ONE_SHOT_GIVE_UP_MS : GIVE_UP_MS)) {
+          ctrl = null;
+          if (local) { try { local.abort(); } catch (e) {} }
+          return showError("Claude took too long, so this stopped. Your note is unchanged." + (oneShot ? "" : " If a box asked for permission, choose Allow, then try again."));
+        }
+        if (s > 1) secs.textContent = s + " sec" + (quiet >= (oneShot ? ONE_SHOT_SLOW_MS : SLOW_MS) ? ". Slower than usual. You can wait or cancel." : "");
+        if (typeof setTimeout === "function") { var id = setTimeout(tick, 1000); if (id && id.unref) id.unref(); }
+      })();
+      return {
+        stop: function () { secs.stopped = true; },
+        oneShot: function (yes) { oneShot = yes; },
+        onText: function (u) {
+          if (closed || ctrl !== local || !u || typeof u.text !== "string") return;
+          quiet = 0;
+          var got = " " + tokenize(u.text).join(" ") + " ", n = 0;
+          rows.forEach(function (r) {
+            if (!r.on && got.indexOf(r.key) >= 0) { r.on = true; r.el.className += " is-in"; }
+            if (r.on) n++;
+          });
+          if (n) head.textContent = "Placing your words\u2026 " + Math.round(100 * n / rows.length) + "%";
+        },
+      };
     }
 
     function showError(msg) {
@@ -527,27 +592,31 @@
       mode = m;
       var local = typeof AbortController !== "undefined" ? new AbortController() : null;
       ctrl = local;
-      showRunning();
-      var prompt = m === "hooks" ? hooksPrompt(source) : m === "framework" ? BC.framework.prompt(source, multi) : arrangePrompt(m, source, multi);
-      callClaude(prompt, local ? local.signal : undefined).then(function (text) {
+      var wait = showRunning(m);
+      var frame = m === "framework" || m === "videos";
+      var prompt = m === "hooks" ? hooksPrompt(source) : frame ? BC.framework.prompt(source, multi) : arrangePrompt(m, source, multi);
+      callClaude(prompt, local ? local.signal : undefined, wait.onText, wait.oneShot).then(function (text) {
+        wait.stop();
         if (closed || ctrl !== local) return;
-        var parsed = m === "framework" ? BC.framework.parse(text) : parseJson(text);
+        var parsed = frame ? BC.framework.parse(text) : parseJson(text);
         if (m === "hooks") {
           var hooks = parsed && Array.isArray(parsed.hooks) ? parsed.hooks.filter(function (x) { return typeof x === "string" && x.trim(); }) : [];
           if (!hooks.length) return showError("Claude's answer didn't come back clean. Try again.");
           return showHooks(hooks.slice(0, 3).map(function (x) { return x.trim(); }));
         }
-        if (m === "framework") {
+        if (frame) {
           var fw = BC.framework.build(notes.map(function (n) { return BC.framework.marked(n.text); }).join("\n" + SOURCE_MARKER + "\n"), parsed);
-          return fw ? showFramework(fw) : showError("Claude's answer didn't come back clean. Try again.");
+          // every line set aside: a list of video ideas or shot notes, nothing he'd say to camera yet
+          if (!fw && parsed && ["hook", "strategies", "micro_tactics", "stories", "cta"].every(function (k) { return Array.isArray(parsed[k]) && !parsed[k].length; }) && Array.isArray(parsed.left_out) && parsed.left_out.length) return showError("Nothing to sort yet. Claude read every line here as a note to yourself about the video, not something you\u2019d say in it.");
+          return fw ? showFramework(fw, m) : showError("Claude's answer didn't come back clean. Try again.");
         }
         var res = buildResult(source, parsed);
         if (!res || !res.sections.length) return showError("Claude's answer didn't come back clean. Try again.");
         showResult(res, m);
       }).catch(function (err) {
+        wait.stop();
         if (closed || ctrl !== local) return;
         if (err && (err.name === "AbortError" || err.code === "cancelled")) return;
-        if (err && err.code === "unavailable") return showChooser();
         if (err && err.code === "not_granted") declined = true;
         showError(errorMessage(err));
       });
@@ -597,16 +666,43 @@
     }
 
     // Framework mode: the screen and the saved text live in framework.js; saving always makes a new note
-    function showFramework(fw) {
+    // (Videos: one new script per video)
+    function showFramework(fw, m) {
       BC.framework.show(fw, {
-        body: body, h: h, btn: btn, clear: clear,
+        body: body, h: h, btn: btn, clear: clear, view: m,
+        // jobs: {id, text, before: {text, note} or null}. Gives back {job id: note id}.
+        onSaveVideos: function (jobs, all, undone) {
+          var ids = {}, made = [], changed = [];
+          // made last to first, so the list shows them in the order they were on screen
+          jobs.slice().reverse().forEach(function (j) {
+            var old = j.before && BC.store.get(j.before.note);
+            if (old && !old.deleted && old.text === j.before.text) {
+              ids[j.id] = old.id;
+              changed.push({ id: old.id, was: j.before.text, now: j.text });
+              BC.store.update(old.id, { text: j.text });
+            } else {
+              ids[j.id] = BC.store.create({ shelf: "scripts", text: j.text, origin: { ids: notes.map(function (n) { return n.id; }), mode: "video" } }).id;
+              made.push(ids[j.id]);
+            }
+          });
+          if (all) { panel.close(); if (BC.ui.openShelf) BC.ui.openShelf("scripts"); }
+          BC.ui.toast(jobs.length > 1 ? jobs.length + " scripts saved to Scripts." : made.length ? "Script saved to Scripts." : "Script updated in Scripts.", {
+            actionLabel: "Undo",
+            onAction: function () {
+              made.forEach(function (id) { BC.store.remove(id); });
+              changed.forEach(function (c) { var n = BC.store.get(c.id); if (n && n.text === c.now) BC.store.update(c.id, { text: c.was }); });
+              if (undone) undone();
+            },
+          });
+          return ids;
+        },
         onSave: function (text) {
           var note = BC.store.create({ shelf: "outlines", text: text, origin: { ids: notes.map(function (n) { return n.id; }), mode: "framework" } });
           BC.ui.openNote(note.id);
           panel.close();
           savedToast("outlines");
         },
-        onRetry: function () { run("framework"); },
+        onRetry: function () { run(m); },
         onDiscard: function () { panel.close(); },
       });
     }
@@ -673,6 +769,8 @@
         panel.close();
         savedToast(shelf);
       }
+
+      var openLine = null, justOpened = false;   // the one line whose tools are showing
 
       function render() {
         clear(body);
@@ -741,15 +839,27 @@
               keep.setAttribute("aria-pressed", line.keep ? "true" : "false");
               side.appendChild(keep);
             }
-            side.appendChild(btn("↑", "org-small org-icon", null, function () { move(si, li, -1); })).setAttribute("aria-label", "Move up");
-            side.appendChild(btn("↓", "org-small org-icon", null, function () { move(si, li, 1); })).setAttribute("aria-label", "Move down");
-            side.appendChild(btn("×", "org-small org-icon", null, function () {
-              sec.lines.splice(li, 1);
-              if (!sec.lines.length) dropOrBlank(si);
-              render();
-            })).setAttribute("aria-label", "Remove line");
+            var open = openLine === line;
+            var more = btn("\u22ef", "org-small org-icon org-more", null, function () { openLine = open ? null : line; justOpened = !open; render(); });
+            more.setAttribute("aria-label", "Move or remove this line");
+            more.setAttribute("aria-expanded", open ? "true" : "false");
+            side.appendChild(more);
             row.appendChild(side);
             box.appendChild(row);
+            if (open) {
+              var tools = h("div", "org-tools");
+              tools.appendChild(btn("\u2191 Up", "org-small", null, function () { move(si, li, -1); })).setAttribute("aria-label", "Move up");
+              tools.appendChild(btn("\u2193 Down", "org-small", null, function () { move(si, li, 1); })).setAttribute("aria-label", "Move down");
+              tools.appendChild(btn("Remove", "org-small", null, function () {
+                sec.lines.splice(li, 1);
+                openLine = null;
+                if (!sec.lines.length) dropOrBlank(si);
+                render();
+              })).setAttribute("aria-label", "Remove line");
+              box.appendChild(tools);
+              if (justOpened && BC.motion) BC.motion.grow(tools);
+              justOpened = false;
+            }
           });
           body.appendChild(box);
         });

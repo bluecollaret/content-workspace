@@ -132,6 +132,8 @@
     return b;
   }
 
+  var REMINDER_RE = /^(\[[^\[\]]*(: still to write|goes here too)\]|bridge: still to write)$/i;
+
   // Split one spoken line into sentences: a word ending in . ? or ! (quotes or brackets may follow) closes one.
   function splitSentences(t) {
     var words = t.match(/\S+/g) || [];
@@ -211,6 +213,13 @@
         var lab = el("div", "tp-label", lt);
         body.appendChild(lab);
         st.labels.push({ el: lab, text: lt, si: st.sents.length, y: 0 });
+        continue;
+      }
+      // the app's own reminders ("[Hook: still to write]") are small and grey like a label: seen, never read out or timed
+      if (REMINDER_RE.test(t)) {
+        if (pendingGap) { body.appendChild(el("div", "tp-gap")); pendingGap = false; }
+        any = true;
+        body.appendChild(el("div", "tp-label tp-todo", t.replace(/^\[|\]$/g, "")));
         continue;
       }
       // headings, mono and bullet marks read as plain lines

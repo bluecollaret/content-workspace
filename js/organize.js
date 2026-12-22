@@ -509,7 +509,7 @@
       }
       choice("Outline", "A talk-through to skim while you speak", "org-mode-outline", "outline");
       choice("Script order", "One short video, hook to finish", "org-mode-script", "script");
-      if (BC.framework) choice("Framework", "Strategy, tactics, micro tactics and stories", "org-mode-framework", "framework");
+      if (BC.framework) choice("Sort", "Strategy, tactics, micro tactics and stories", "org-mode-framework", "framework");
       if (BC.videos) choice("Videos", multi ? "These notes split into separate scripts" : "This note split into separate scripts", "org-mode-videos", "videos");
       if (!multi) choice("3 hooks", "Three opening lines, drafted by Claude", "org-mode-hooks", "hooks");
       body.appendChild(row);

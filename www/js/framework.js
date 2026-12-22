@@ -901,10 +901,10 @@
       return card;
     }
 
-    // Framework | Videos: two readings of the same answer
+    // Sort | Videos (the button says "Sort" since 2026-12-21; the code still calls it framework): two readings of the same answer
     function tabs() {
       var row = h("div", "fw-tabs", null, { role: "group", "aria-label": "View" });
-      [["framework", "Framework"], ["videos", "Videos"]].forEach(function (v) {
+      [["framework", "Sort"], ["videos", "Videos"]].forEach(function (v) {
         var b = btn(v[1] + (v[0] === "videos" ? " (" + BC.videos.videosOf(fw).filter(function (x) { return !x.long && !x.waiting; }).length + ")" : ""), "fw-tab", "fw-view-" + v[0], function () {
           if (view === v[0]) return;
           var swap = function () { view = v[0]; render(); var s = scroller(); if (s) s.scrollTop = 0; };
@@ -1010,7 +1010,7 @@
         });
         if (fw.leftOut.length) lo.appendChild(ul);
         if (fw.small.length) lo.appendChild(h("p", "fw-hint", "Small words cut: " + fw.small.filter(function (w, i, all) { return all.indexOf(w) === i; }).map(function (w) { var n = fw.small.filter(function (x) { return x === w; }).length; return "\u201c" + w + "\u201d" + (n > 1 ? " \u00d7" + n : ""); }).join(", ")));
-        if (fw.skipped.length) lo.appendChild(h("p", "fw-hint", "Skipped, read as tags from an earlier framework: " + fw.skipped.join(" \u00b7 ")));
+        if (fw.skipped.length) lo.appendChild(h("p", "fw-hint", "Skipped, read as tags from an earlier sort: " + fw.skipped.join(" \u00b7 ")));
         ui.body.appendChild(lo);
       }
     }

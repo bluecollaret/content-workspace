@@ -7,7 +7,7 @@
      mono        "` text"
      bullet      "- text"      (4 spaces per indent level before the marker)
      dash        "* text"
-     number      "1. text"     (renumbered on save, per indent run)
+     number      "1. text"     (renumbered on save, per indent run; see typedRuns for the two he keeps)
    Version-one notes ("- ", "* ", "•", "–", "1.", "1)", 4-space or tab indents) load the same way. */
 (function (root) {
   'use strict';
@@ -16,7 +16,7 @@
   var STYLES = ['title', 'heading', 'subheading', 'body', 'mono', 'bullet', 'dash', 'number'];
   var LIST = { bullet: 1, dash: 1, number: 1 };
   var HEAD = { title: 1, heading: 1, subheading: 1 };
-  var MAX = 4, IND = '    ';
+  var MAX = 4, IND = '    ', COUNT = /^\d{1,3}[.)](?:\s|$)/;
 
   function isList(s) { return !!LIST[s]; }
   function clampI(i) { i = parseInt(i, 10) || 0; return i < 0 ? 0 : (i > MAX ? MAX : i); }
@@ -30,7 +30,8 @@
       return line(m[2] === '*' || m[2] === '–' ? 'dash' : 'bullet', depth, m[3] || '');
     }
     m = raw.match(/^([ \t]*)(\d{1,3})[.)][ \t](.*)$/) || raw.match(/^([ \t]*)(\d{1,3})[.)]$/);
-    if (m) return line('number', Math.floor(m[1].replace(/\t/g, IND).length / 4), m[3] || '');
+    if (m && COUNT.test(m[3] || '')) return line('body', 0, raw);   // "3. 2. 1. go": a countdown on one line, not a list
+    if (m) { var num = line('number', Math.floor(m[1].replace(/\t/g, IND).length / 4), m[3] || ''); num.n = parseInt(m[2], 10); return num; }
     m = raw.match(/^(#{1,3})(?:[ \t](.*)|)$/);
     if (m) return line(m[1].length === 1 ? 'title' : (m[1].length === 2 ? 'heading' : 'subheading'), 0, m[2] || '');
     m = raw.match(/^`(?: (.*)|)$/);
@@ -43,16 +44,48 @@
     return src.split('\n').map(parseLine);
   }
 
+  /* Numbers he typed that are kept as they are: a countdown (3, 2, 1), and 1, 2, 3 with plain lines between them. Only while
+     every number under one heading is one he typed and they run without a hole. The same when each number has a heading of
+     its own, or one list runs on over several headings. -> {line index: number} */
+  function typedRuns(lines) {
+    var keep = {}, runs = [], all = [], alone = [], heads = 0;
+    function run(r) {
+      var up = r.length > 1 && lines[r[0]].n === 1 ? 1 : -1;
+      return r.length > 1 && r.every(function (k, q) { return lines[k].n > 0 && (!q || lines[k].n === lines[r[q - 1]].n + up); });
+    }
+    function close(from) {
+      if (!from && runs[0] && runs[0].length === 1) alone.push(runs[0][0]);
+      for (var i = from; i < runs.length; i++) {
+        var r = runs[i] || [];
+        if (run(r)) r.forEach(function (k) { keep[k] = lines[k].n; });
+      }
+      runs.length = Math.min(runs.length, from);
+    }
+    lines.forEach(function (l, k) {
+      if (HEAD[l.s]) { close(0); heads++; }
+      if (l.s === 'number' && !l.i) all.push(k);
+      if (!isList(l.s)) return;
+      close(l.s === 'number' ? l.i + 1 : l.i);
+      if (l.s === 'number') (runs[l.i] = runs[l.i] || []).push(k);
+    });
+    close(0);
+    // "3. " became a list item as he typed, then "2. 1. go" followed: a countdown on one line
+    lines.forEach(function (l, k) { if (l.s === 'number' && l.n > 0 && COUNT.test(l.t || '')) keep[k] = l.n; });
+    if (heads && run(all)) all.forEach(function (k) { keep[k] = lines[k].n; });
+    else if (heads && alone.length > 1 && alone.every(function (k) { return lines[k].n > 0; })) alone.forEach(function (k) { keep[k] = lines[k].n; });
+    return keep;
+  }
+
   /* number shown on each line (0 when not a numbered line) */
   function numbering(lines) {
-    var counters = [], out = [];
+    var counters = [], out = [], typed = typedRuns(lines);
     for (var k = 0; k < lines.length; k++) {
       var l = lines[k];
       if (!isList(l.s)) { counters = []; out.push(0); continue; }
       counters.length = Math.min(counters.length, l.i + 1);
       if (l.s === 'number') {
         counters[l.i] = (counters[l.i] || 0) + 1;
-        out.push(counters[l.i]);
+        out.push(typed[k] || counters[l.i]);
       } else {
         counters[l.i] = 0;
         out.push(0);

@@ -132,7 +132,7 @@
     return b;
   }
 
-  var REMINDER_RE = /^(\[[^\[\]]*(: still to write|goes here too)\]|bridge: still to write)$/i;
+  var REMINDER_RE = /^(\[(?:[^\[\]]*: )?still to write\]|\[[^\[\]]*goes here too\]|bridge: still to write|\[cue: .*\])$/i;
 
   // Split one spoken line into sentences: a word ending in . ? or ! (quotes or brackets may follow) closes one.
   function splitSentences(t) {
@@ -205,8 +205,8 @@
       var raw = lines[i];
       var t = raw.trim();
       if (!t) { if (any) pendingGap = true; continue; }
-      if (raw.replace(/^\s+/, "").indexOf("# ") === 0) {
-        var lt = t.slice(2).trim();
+      if (/^#{1,3}\s/.test(t + " ")) {
+        var lt = t.replace(/^#{1,3}\s*/, "").trim();
         if (!lt) continue;
         if (pendingGap) { body.appendChild(el("div", "tp-gap")); pendingGap = false; }
         any = true;
@@ -222,8 +222,8 @@
         body.appendChild(el("div", "tp-label tp-todo", t.replace(/^\[|\]$/g, "")));
         continue;
       }
-      // headings, mono and bullet marks read as plain lines
-      t = t.replace(/^#{2,3}\s+/, "").replace(/^`\s?/, "").replace(/^[-*•–]\s+/, "").trim();
+      // mono and bullet marks read as plain lines
+      t = t.replace(/^`\s?/, "").replace(/^[-*•–]\s+/, "").trim();
       if (!t) continue;
       if (pendingGap) { body.appendChild(el("div", "tp-gap")); pendingGap = false; }
       any = true;

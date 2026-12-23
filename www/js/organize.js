@@ -1063,8 +1063,12 @@
     opensWithBridge: opensWithBridge,
     BRIDGE_OPTIONS: BRIDGE_OPTIONS,
     arrangePrompt: arrangePrompt,
+    sentenceStarts: sentenceStarts,
+    clauseStarts: clauseStarts,
     numberNote: numberNote,
     numberedText: numberedText,
+    unitsOf: unitsOf,
+    wasSaved: wasSaved,
     hooksPrompt: hooksPrompt,
     SOURCE_MARKER: SOURCE_MARKER,
     viewOf: viewOf,
@@ -1123,15 +1127,19 @@
   // Through the sync server nothing arrives until the whole answer does, so a long note there gets longer.
   var SLOW_MS = 30000, GIVE_UP_MS = 120000, ONE_SHOT_SLOW_MS = 60000, ONE_SHOT_GIVE_UP_MS = 300000;
 
-  function callClaude(prompt, signal, onText, onWay) {
+  function callClaude(prompt, signal, onText, onWay, images, onCut) {   // onCut: the answer stopped at the length limit
     return getSample().then(function (fn) {
       if (fn && onWay) onWay(!!fn.oneShot);
       if (!fn) { var e = new Error("unavailable"); e.code = "unavailable"; throw e; }
       // model: Paul asked for Opus 5.6 by name (2026-12-21); where it can't answer, the page falls back to modelTier.
       // The sync server picks its own model (ORGANIZE_MODEL) and ignores these.
-      return fn(prompt, { model: CLAUDE_MODEL, effort: CLAUDE_EFFORT, modelTier: "default", cache: false, signal: signal, onText: onText });
-    }).then(function (res) { return res && typeof res === "object" ? res.text : res; });
+      var o = { model: CLAUDE_MODEL, effort: CLAUDE_EFFORT, modelTier: "default", cache: false, signal: signal };
+      if (onText) o.onText = onText;
+      if (images && images.length) o.images = images;   // screenshots, only from finds-ui.js
+      return fn(prompt, o);
+    }).then(function (res) { if (res && res.truncated && onCut) onCut(); return res && typeof res === "object" ? res.text : res; });
   }
+  BC.askClaude = callClaude;   // the Frameworks tab asks the same way (tree.js)
 
   function errorMessage(err) {
     var code = err && err.code;
@@ -1461,7 +1469,7 @@
             onAction: function () {
               var n = BC.store.get(noteId);
               if (!n || n.text !== now) return BC.ui.toast("The note has changed since, so nothing was undone.");
-              BC.store.update(noteId, { text: was, origin: wasOrigin });
+              BC.store.update(noteId, { text: was, origin: BC.store.keepTies(noteId, wasOrigin) });
               keepSource(was, wasPlaced);
               kept.by.hooks.placed = placed = wasPlaced; kept.by.hooks.lifted = wasLifted;
               marks();
@@ -1534,6 +1542,13 @@
       if (wrote) o.wrote = wrote;
       return o;
     }
+    // A new piece takes the framework ties of the notes it came from. Of several videos, each takes the ties whose lines are in it.
+    function tied(o, text, split) {
+      var from = notes.map(function (n) { return BC.store.get(n.id) || n; }), ties = BC.tree ? BC.tree.inherit(from, text, split) : [];
+      if (ties.length) { o.ideas = ties; o.tiedAt = Date.now(); }
+      if (from.length === 1 && from[0].origin && from[0].origin.piece) o.piece = from[0].origin.piece;
+      return o;
+    }
     function saveMany(jobs, says, all, undone) {
       var ids = {}, made = [], changed = [];
       // made last to first, so the list shows them in the order they were on screen
@@ -1546,7 +1561,7 @@
           if (old.shelf === "thoughts" && j.shelf === "scripts") set.shelf = j.shelf;   // an idea with a script in it now
           BC.store.update(old.id, set);
         } else {
-          ids[j.id] = BC.store.create({ shelf: j.shelf || "scripts", text: j.text, origin: originOf("video", j.drafts, j.wrote) }).id;
+          ids[j.id] = BC.store.create({ shelf: j.shelf || "scripts", text: j.text, origin: tied(originOf("video", j.drafts, j.wrote), j.text, jobs.length > 1 || !all) }).id;
           made.push({ id: ids[j.id], text: j.text });
         }
       });
@@ -1556,7 +1571,7 @@
         onAction: function () {
           var stays = 0;
           made.forEach(function (x) { var n = BC.store.get(x.id); if (n && n.text !== x.text) stays++; else BC.store.remove(x.id); });
-          changed.forEach(function (c) { var n = BC.store.get(c.id); if (n && n.text === c.now) BC.store.update(c.id, { text: c.was, shelf: c.shelf, origin: c.origin }); else stays++; });
+          changed.forEach(function (c) { var n = BC.store.get(c.id); if (n && n.text === c.now) BC.store.update(c.id, { text: c.was, shelf: c.shelf, origin: BC.store.keepTies(c.id, c.origin) }); else stays++; });
           if (undone) undone();
           if (stays) BC.ui.toast(stays === 1 ? "You\u2019ve changed one since, so it stays." : "You\u2019ve changed " + stays + " since, so they stay.");
         },
@@ -1572,7 +1587,7 @@
         body: inner, h: h, btn: btn, clear: clear, view: "framework",
         onSaveVideos: function (jobs, all, undone) { return saveMany(jobs, null, all, undone); },
         onSave: function (text) {
-          var note = BC.store.create({ shelf: "outlines", text: text, origin: { ids: origin, mode: "framework" } });
+          var note = BC.store.create({ shelf: "outlines", text: text, origin: tied({ ids: origin, mode: "framework" }, text) });
           BC.ui.openNote(note.id);
           panel.close();
           savedToast(note, "outlines");
@@ -1953,12 +1968,12 @@
           BC.ui.toast((v.form === "outline" ? "Outline" : "Script") + " updated in " + SHELF[n.shelf] + ".", { actionLabel: "Undo", onAction: function () {
             var now = BC.store.get(n.id);
             if (!now || now.text !== text) return BC.ui.toast("You\u2019ve changed it since, so it stays.");
-            BC.store.update(n.id, { text: was.text, origin: wasOrigin }); entry.records[k] = was; keepSoon();
+            BC.store.update(n.id, { text: was.text, origin: BC.store.keepTies(n.id, wasOrigin) }); entry.records[k] = was; keepSoon();
             BC.ui.openNote(notes[0].id); openOrganize(notes);
           } });
           return;
         }
-        var note = BC.store.create({ shelf: shelf, text: text, origin: originOf(v.form, drafts, wrote) });
+        var note = BC.store.create({ shelf: shelf, text: text, origin: tied(originOf(v.form, drafts, wrote), text) });
         entry.records[k] = { note: note.id, text: text };
         BC.ui.openNote(note.id);
         panel.close();

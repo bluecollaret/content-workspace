@@ -19,7 +19,9 @@
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/organize.css">
 <link rel="stylesheet" href="css/framework.css">
+<link rel="stylesheet" href="css/tree.css">
 <link rel="stylesheet" href="css/prompter.css">
+<link rel="stylesheet" href="css/film.css">
 <link rel="stylesheet" href="css/feedback.css">
 </head>
 <body>
@@ -37,6 +39,7 @@
       <input id="search-input" class="search" type="search" placeholder="Search" aria-label="Search notes" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search">
     </header>
     <ul id="note-list" class="note-list"></ul>
+    <div id="tree-list" class="note-list tree-list" hidden></div>
     <div id="select-bar" class="select-bar" hidden>
       <span id="select-count" class="select-count">0 selected</span>
       <span id="select-actions" class="select-actions"></span>
@@ -48,6 +51,7 @@
       <button id="shelf-thoughts" class="seg-btn tab-btn" type="button" data-shelf="thoughts" aria-pressed="true"><span class="seg-name">Thoughts</span><span class="seg-count">0</span></button>
       <button id="shelf-outlines" class="seg-btn tab-btn" type="button" data-shelf="outlines" aria-pressed="false"><span class="seg-name">Outlines</span><span class="seg-count">0</span></button>
       <button id="shelf-scripts" class="seg-btn tab-btn" type="button" data-shelf="scripts" aria-pressed="false"><span class="seg-name">Scripts</span><span class="seg-count">0</span></button>
+      <button id="tab-tree" class="tab-btn" type="button" aria-pressed="false" hidden><span class="seg-name">Frameworks</span><span class="seg-count"></span></button>
     </nav>
   </section>
 
@@ -67,6 +71,7 @@
     </header>
     <div id="editor-empty" class="editor-empty" hidden>Pick a note, or tap New note.</div>
     <div id="editor-body" class="editor-body">
+      <div id="tie-strip" class="tie-strip" role="group" aria-label="Frameworks this note is tied to" hidden></div>
       <div id="editor-text" class="editor-text is-empty" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Note text" aria-placeholder="Start typing" autocapitalize="sentences" autocorrect="on" spellcheck="true" enterkeyhint="enter"><div class="ln" data-s="body" data-i="0"><br></div></div>
       <div id="editor-bar" class="editor-bar fmt-row" role="toolbar" aria-label="Format">
         <div id="fmt-main" class="fmt-main">
@@ -121,8 +126,14 @@
 <script src="js/organize.js"></script>
 <script src="js/framework.js"></script>
 <script src="js/videos.js"></script>
+<script src="js/tree.js"></script>
+<script src="js/tree-ui.js"></script>
+<script src="js/finds.js"></script>
+<script src="js/finds-ui.js"></script>
 <script src="js/handoff.js"></script>
 <script src="js/prompter.js"></script>
+<script src="js/mp4.js"></script>
+<script src="js/film.js"></script>
 <script src="js/feedback.js"></script>
 </body>
 </html>

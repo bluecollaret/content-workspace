@@ -6,7 +6,7 @@
   var NOTES_KEY = 'bcws.notes.v1';
   var DIRTY_KEY = 'bcws.dirty.v1';
   var SETTINGS_KEY = 'bcws.settings.v1';
-  var SHELVES = ['thoughts', 'outlines', 'scripts'];
+  var SHELVES = ['thoughts', 'outlines', 'scripts', 'tree'];   // 'tree' is never on screen: lines kept out of calls and texts wait there (finds-ui.js)
 
   function lsGet(k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, v); return true; } catch (e) { return false; } }
@@ -76,6 +76,7 @@
   var notes = [];
   var byId = {};
   var dirty = {};          // ids with local changes not yet confirmed in the database
+  var quiet = {};          // of those, the ones whose words did not change here (only a tie, a pin or a Notion mark)
   var synced = {};         // id -> hash of text at last confirmed write or accepted remote (kept out of the note doc)
   var conflicts = {};      // "id:hash" of remote versions already saved as "(other copy)"
   var mine = {};           // id -> {hash:true} texts this device saved and the database confirmed (this session)
@@ -91,7 +92,7 @@
     if (!n || typeof n !== 'object' || !n.id) return null;
     return {
       id: String(n.id),
-      shelf: SHELVES.indexOf(n.shelf) >= 0 ? n.shelf : 'thoughts',
+      shelf: n.origin && n.origin.from ? (/^Kept for the tree, from [^\n]*$/.test(String(n.text || '').trim()) ? 'tree' : SHELVES.indexOf(n.shelf) >= 0 && n.shelf !== 'tree' ? n.shelf : 'thoughts') : SHELVES.indexOf(n.shelf) >= 0 ? n.shelf : 'thoughts',   /* an older copy of the app calls the hidden shelf Thoughts; once he has written in it, it is his note */
       text: typeof n.text === 'string' ? n.text : '',
       createdAt: Number(n.createdAt) || Date.now(),
       updatedAt: Number(n.updatedAt) || Number(n.createdAt) || Date.now(),
@@ -116,6 +117,30 @@
     return ha !== hb ? ha > hb : a.text > b.text;
   }
   function sig(n) { return [n.shelf, n.text, n.deleted ? 1 : 0, n.pinned ? 1 : 0, JSON.stringify(n.notion || null), JSON.stringify(n.origin || null)].join('\u0001'); }
+  /* What ties a note to the framework tree sits in origin beside what Organize keeps there. It has its own clock (tiedAt):
+     tying is not an edit, so it never makes older words look newer, and the last tie wins whichever words win. */
+  var TIE_KEYS = ['ideas', 'forTree', 'piece', 'tiedAt'];
+  function tiedAt(n) { return Number(n && n.origin && n.origin.tiedAt) || 0; }
+  function tiesInto(origin, from) {   // origin with the ties of "from", always a new object
+    var o = Object.assign({}, origin || {}), lines = joinSends(sends(origin), sends(from));
+    TIE_KEYS.forEach(function (k) { if (from && from[k] !== undefined) o[k] = JSON.parse(JSON.stringify(from[k])); else delete o[k]; });
+    if (lines.length) o.forTree = lines; else delete o.forTree;
+    return Object.keys(o).length ? o : null;
+  }
+  /* Lines he sent to the tree are settled one by one, never as a list: a tie made elsewhere must not lose one. Each has its own
+     time (at), and one he took back stays as a mark (x: 1) so it can't come back from another device. */
+  function sends(origin) { return (origin && Array.isArray(origin.forTree) ? origin.forTree : []).filter(function (f) { return f && typeof f.t === 'string' && f.t; }); }
+  function joinSends(a, b) {
+    var at = Object.create(null), out = [];
+    a.concat(b).forEach(function (f) {
+      var k = at[f.t], old = out[k], w = function (x) { return Number(x.at) || 0; };
+      if (k === undefined) { at[f.t] = out.length; out.push(Object.assign({}, f)); }
+      else if (w(f) > w(old) || (w(f) === w(old) && JSON.stringify(f) > JSON.stringify(old))) out[k] = Object.assign({}, f);
+    });
+    return out;
+  }
+  function withoutSends(o) { if (o) delete o.forTree; return o && Object.keys(o).length ? o : null; }   // the note itself keeps them; a copy would file them twice
+  function sameSends(a, b) { var s = function (l) { return JSON.stringify(l.map(function (f) { return [f.t, f.at || 0, f.x || 0]; }).sort()); }; return s(a) === s(b); }
   function rebuildIndex() { byId = {}; for (var i = 0; i < notes.length; i++) byId[notes[i].id] = notes[i]; }
 
   function loadLocal() {
@@ -247,7 +272,7 @@
     var text = BC.util.title(remote) + ' (other copy)' + (rest ? '\n' + rest : '');
     for (var j = 0; j < notes.length; j++) { if (!notes[j].deleted && notes[j].text === text) return false; }   // the same copy is already here
     var t = now();
-    var c = { id: cid, shelf: remote.shelf, text: text, createdAt: t, updatedAt: t, origin: null, notion: null, deleted: false, pinned: false };
+    var c = { id: cid, shelf: remote.shelf, text: text, createdAt: t, updatedAt: t, origin: withoutSends(tiesInto(null, remote.origin)), notion: null, deleted: false, pinned: false };
     notes.push(c); byId[c.id] = c; hadText[c.id] = true;
     persist(); markDirty(c.id);
     return true;
@@ -272,11 +297,25 @@
       seen[id] = true;
       var local = byId[id];
       if (!local) { notes.push(remote); byId[id] = remote; synced[id] = rh; changed = true; return; }
+      var lines = joinSends(sends(remote.origin), sends(local.origin)), later = tiedAt(local) > tiedAt(remote);
+      var ahead = later || !sameSends(lines, sends(remote.origin));   // tied or sent here since: that goes on whichever words win, and is sent
+      if (ahead || tiedAt(remote) > tiedAt(local) || !sameSends(lines, sends(local.origin))) {
+        var win = later ? local.origin : remote.origin, r0 = remote.origin;
+        if (!later) changed = true;
+        remote.origin = tiesInto(tiesInto(r0, local.origin), win); local.origin = tiesInto(tiesInto(local.origin, r0), win);
+        if (ahead && !dirty[id]) pushAgain.push(id);
+      }
       if (dirty[id]) {
+        if (remote.deleted && quiet[id] && !local.deleted && remote.text === local.text) {   // only a tie, a pin or a mark was waiting here: the delete stands
+          delete dirty[id]; clearTimeout(timers[id]); delete timers[id]; revs[id] = (revs[id] || 0) + 1;
+          takeRemote(local, remote, rh); changed = true;
+          if (ahead) pushAgain.push(id);
+          return;
+        }
         if (remote.deleted) return;                       // a local edit is never overridden by a remote delete
         if (remote.text === local.text) {
           synced[id] = rh;
-          if (sig(remote) === sig(local) && !inflight[id]) { delete dirty[id]; clearTimeout(timers[id]); delete timers[id]; revs[id] = (revs[id] || 0) + 1; }   // nothing left to send
+          if (sig(remote) === sig(local) && !ahead && !inflight[id]) { delete dirty[id]; clearTimeout(timers[id]); delete timers[id]; revs[id] = (revs[id] || 0) + 1; }   // nothing left to send
           return;
         }
         if (knownText(id, rh)) return;                    // a version this device already had: ours is newer and is sent
@@ -284,9 +323,10 @@
           /* the other device's edit is newer: it becomes the note here too, and ours is kept as "(other copy)".
              If our text already reached a server that checks versions, the other device saw it, so no copy. */
           var lh = BC.util.hash(local.text);
-          if (!(db && db.checksBase && lh === synced[id])) losers.push([local, lh]);
+          if (!quiet[id] && !(db && db.checksBase && lh === synced[id])) losers.push([local, lh]);
           delete dirty[id]; clearTimeout(timers[id]); delete timers[id]; revs[id] = (revs[id] || 0) + 1;
           takeRemote(local, remote, rh); changed = true;
+          if (ahead) pushAgain.push(id);
           return;
         }
         losers.push([remote, rh]);                        // ours is newer: it stays, is sent, and theirs is kept as a copy
@@ -372,9 +412,10 @@
   BC.store = {
     ready: Promise.resolve(),
     list: function (shelf) {
-      return live().filter(function (n) { return n.shelf === shelf; }).sort(function (a, b) { return b.updatedAt - a.updatedAt; });
+      return (shelf === 'tree' ? notes : live()).filter(function (n) { return n.shelf === shelf; })   /* lines he kept outlast a delete made in an older copy of the app */
+        .sort(function (a, b) { return b.updatedAt - a.updatedAt; });
     },
-    all: function () { return live(); },
+    all: function () { return live().filter(function (n) { return n.shelf !== 'tree'; }); },   // his notes
     get: function (id) { return byId[id] || null; },
     create: function (o) {
       o = o || {};
@@ -396,8 +437,9 @@
       var n = byId[id];
       if (!n || !patch) return n || null;
       var keys = Object.keys(patch);
-      /* notion marks and pins are not edits: they leave the edited time (and so the list order) alone */
-      var onlyNotion = keys.length > 0 && keys.every(function (k) { return k === 'notion' || k === 'pinned'; });
+      /* notion marks, pins and ties are not edits: they leave the edited time (and so the list order) alone */
+      var onlyNotion = keys.length > 0 && keys.every(function (k) { return k === 'notion' || k === 'pinned' || k === 'origin'; });
+      if (!onlyNotion) delete quiet[id]; else if (!dirty[id]) quiet[id] = true;
       keys.forEach(function (k) {
         if (k === 'id' || k === 'createdAt') return;
         n[k] = k === 'pinned' ? !!patch[k] : patch[k];
@@ -407,6 +449,18 @@
       persist(); markDirty(id); emit();
       return n;
     },
+    /* ties: {ideas, forTree, piece}. Only the keys given change; the rest of origin stays as it is. */
+    setTies: function (id, ties) {
+      var n = byId[id];
+      if (!n) return null;
+      var o = Object.assign({}, n.origin || {});
+      Object.keys(ties).forEach(function (k) { var v = ties[k]; if (v && (!Array.isArray(v) || v.length)) o[k] = v; else delete o[k]; });
+      o.tiedAt = Math.max(now(), tiedAt(n) + 1);
+      if (o.forTree) o.forTree = o.forTree.map(function (f) { return f.at ? f : Object.assign({}, f, { at: o.tiedAt }); });
+      return BC.store.update(id, { origin: o });
+    },
+    /* an Undo that puts an older origin back keeps the ties made since */
+    keepTies: function (id, origin) { var n = byId[id]; return tiesInto(origin, n && n.origin); },
     setPinned: function (id, on) {
       var n = byId[id];
       if (!n || !!n.pinned === !!on) return n || null;
@@ -440,7 +494,7 @@
     keepCopy: function (noteId, text) {
       var n = byId[noteId];
       if (typeof text !== 'string' || !n) return false;
-      var made = addConflictCopy({ id: noteId, shelf: n.shelf, text: text }, BC.util.hash(text));
+      var made = addConflictCopy({ id: noteId, shelf: n.shelf, text: text, origin: n.origin }, BC.util.hash(text));
       if (made) emit();
       return made;
     },

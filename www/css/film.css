@@ -1,0 +1,102 @@
+/* Filming: the camera behind the teleprompter (js/film.js). Loaded after prompter.css.
+   The picture shows exactly what the video will hold, from the top of the screen, so the words sit right under the lens. */
+.film-live {
+  position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+  object-fit: contain; object-position: 50% 0;
+  transform: scaleX(-1);                    /* a mirror while he films; the video itself isn't flipped */
+  background: #000; pointer-events: none;
+}
+.tp-film .tp-stage {
+  background: rgba(0,0,0,0.58); border-radius: 14px;      /* its top and bottom edges fade, from .tp-near in prompter.css */
+}
+.tp-film .tp-text { text-shadow: 0 1px 3px rgba(0,0,0,0.9); }
+.tp-film .tp-body { padding-left: 16px; padding-right: 12px; }
+.tp-film .tp-label { font-size: 16px; color: #d5dae3; }
+.tp-film .tp-tick { width: 9px; }
+.tp-film .tp-tick-r { display: none; }
+.tp-film .tp-bar, .tp-film .tp-hint, .tp-film .tp-done, .tp-film .tp-clock { display: none; }
+.film-nowords .tp-stage, .film-carded .tp-stage, .tp-film[data-phase="review"] .tp-stage, .tp-film[data-phase="working"] .tp-stage { visibility: hidden; }
+.tp-film .tp-dim { opacity: 0.55; }        /* the box is dark already: the next lines stay readable */
+/* One tap at a time: the piece he's on is bright, the rest is dim */
+.tp-film.tp-stepmode .tp-dim { display: none; }
+.tp-film.tp-stepmode .tp-s { opacity: 0.42; }
+.tp-film.tp-stepmode .tp-s.tp-now { opacity: 1; }
+.tp-film .tp-bit { margin-bottom: 0; }
+
+/* Bottom: how the words move, one line of status, and three buttons */
+.film-foot {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 26px calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
+  background: linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.72) 38%);
+  cursor: default; touch-action: manipulation;
+}
+.film-foot[hidden], .film-pick[hidden], .film-card[hidden], .film-rev[hidden], .film-warn[hidden], .film-how[hidden] { display: none; }
+.film-pick { display: flex; gap: 6px; padding: 4px; border-radius: 12px; background: rgba(6,9,15,0.82); }
+.film-pick .tp-btn { min-height: 44px; padding: 0 14px; border-color: transparent; background: transparent; border-radius: 9px; font-size: 16px; white-space: nowrap; }
+.film-pick .tp-btn[aria-pressed="true"] { background: #D79E39; color: #041E42; }
+.film-line { min-height: 24px; font-size: 18px; line-height: 24px; font-weight: 700; color: #fff; text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 1px 3px #000; white-space: pre-wrap; max-width: 100%; overflow-wrap: anywhere; }
+.film-row { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 420px; }
+.film-side { width: 104px; padding: 0 6px; background: rgba(15,22,38,0.88); }
+.film-rec {
+  width: 76px; height: 76px; padding: 0; border-radius: 50%; border: 4px solid #fff; background: rgba(0,0,0,0.25);
+  display: flex; align-items: center; justify-content: center; cursor: pointer; -webkit-appearance: none; appearance: none; touch-action: manipulation;
+}
+.film-rec i { display: block; width: 58px; height: 58px; border-radius: 50%; background: #e5322d; transition: border-radius 0.15s ease, width 0.15s ease, height 0.15s ease; }
+.film-on .film-rec i { width: 30px; height: 30px; border-radius: 6px; }
+.film-rec:disabled { opacity: 0.45; }
+.film-rec:focus { outline: none; }
+.film-rec:focus-visible { outline: 3px solid #D79E39; outline-offset: 3px; }
+
+/* One message, one gold button */
+.film-card, .film-rev {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  box-sizing: border-box; background: #06090f; cursor: default;
+  padding: calc(20px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+/* centred when it fits, and scrollable from its first line when it doesn't */
+.film-card > :first-child { margin-top: auto; }
+.film-card > :last-child { margin-bottom: auto; }
+.film-h:focus { outline: none; }
+.film-h { font-size: 26px; line-height: 1.2; font-weight: 800; color: #fff; }
+.film-p { font-size: 18px; line-height: 1.45; font-weight: 500; color: #d5dae3; white-space: pre-line; }
+.film-card .film-h, .film-card .film-p, .film-facts, .film-how { width: 100%; max-width: 420px; }
+.film-card .film-p { margin-bottom: 8px; }
+.film-card .tp-btn, .film-facts > .tp-btn, .film-two { width: 100%; max-width: 420px; flex: 0 0 auto; }
+.film-gold.tp-btn { background: #D79E39; color: #041E42; border-color: #D79E39; min-height: 58px; font-size: 19px; }
+.film-gold.tp-btn:active { background: #c08c2f; }
+.film-gold.tp-btn:disabled { opacity: 0.6; }
+.film-play { flex: 1 1 auto; min-height: 150px; max-height: 62vh; max-width: 100%; border-radius: 12px; background: #000; }
+.film-facts { flex: 0 0 auto; display: flex; flex-direction: column; gap: 4px; }
+.film-facts .film-gold { margin-top: 10px; }
+.film-two { margin-top: 6px; }
+.film-how { margin-top: 8px; }
+.film-warn { font-size: 18px; line-height: 1.4; font-weight: 700; color: #ffd48a; white-space: pre-line; }
+.film-two { display: flex; gap: 10px; }
+.film-two .tp-btn { flex: 1 1 0; padding: 0 8px; line-height: 1.15; }
+
+/* Settings: only what matters with a camera running */
+.tp-film .tp-row[data-row="Side margins"], .tp-film .tp-row[data-row="Line spacing"], .tp-film .tp-row[data-row="Show"], .tp-film .tp-row[data-row="Step mode"], .tp-film .tp-keys, .tp-film [data-group="nearLens"], .tp-film:not(.tp-tablet) .tp-row[data-row="Near lens"], .tp-film.tp-stepmode .tp-row[data-row="Length"], .tp-film.tp-stepmode .tp-row[data-row="Speed"] { display: none; }
+.tp-film .tp-row[data-row="Near lens"] .tp-row-label { display: none; }
+.tp-film .tp-inline-label { margin-left: 0; }
+
+/* Phone on its side: buttons down the end away from the lens */
+@media (orientation: landscape) and (max-height: 520px) {
+  .film-foot { top: 0; left: auto; width: 172px; box-sizing: border-box; justify-content: center; gap: 10px; padding: 10px calc(10px + env(safe-area-inset-right, 0px)) 10px 10px; background: linear-gradient(to right, rgba(0,0,0,0), rgba(0,0,0,0.72) 30%); }
+  .tp-film[data-cam="right"] .film-foot { left: 0; right: auto; padding: 10px 10px 10px calc(10px + env(safe-area-inset-left, 0px)); background: linear-gradient(to left, rgba(0,0,0,0), rgba(0,0,0,0.72) 30%); }
+  .film-pick { flex-direction: column; width: 100%; box-sizing: border-box; gap: 2px; }
+  .film-pick .tp-btn { min-height: 44px; }
+  .film-line { font-size: 16px; line-height: 20px; min-height: 20px; }
+  .film-row { flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .film-row .film-rec { order: -1; width: 66px; height: 66px; margin: 0 30px; }
+  .film-rec i { width: 50px; height: 50px; }
+  .film-side { width: 72px; min-height: 48px; font-size: 15px; padding: 0 2px; }
+  .film-live { object-position: 50% 50%; }
+  .film-rev { flex-direction: row; align-items: flex-start; justify-content: center; gap: 20px; }
+  .film-rev > * { margin-top: auto; margin-bottom: auto; }
+  .film-card { gap: 8px; } .film-card .film-p { font-size: 16px; margin-bottom: 2px; } .film-card .film-h { font-size: 22px; } .film-card .film-gold.tp-btn { min-height: 48px; }
+  .film-play { flex: 0 1 auto; max-height: 86vh; max-width: 54vw; min-height: 0; }
+  .film-facts { flex: 1 1 0; min-width: 0; max-width: 360px; }
+  .film-rev .film-h { font-size: 22px; } .film-warn { font-size: 16px; line-height: 1.3; } .film-rev .film-gold.tp-btn { min-height: 50px; margin-top: 6px; } .film-rev .film-two .tp-btn { min-height: 46px; }
+}

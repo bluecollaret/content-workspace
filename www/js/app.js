@@ -13,7 +13,7 @@
 
   var state = {
     shelf: 'thoughts', query: '', current: null,
-    select: false, selected: {}, saveTimer: null,
+    select: false, selected: {}, saveTimer: null, tree: false,
     panel: null, raw: '', canon: '',
     undo: [], lastEditAt: 0
   };
@@ -62,6 +62,7 @@
     move('rise', toastEl, 12);
     toastTimer = setTimeout(hideToast, opts.actionLabel ? 8000 : 4500);
   }
+  function toastWaits() { return !toastEl.hidden && !!toastEl.querySelector('.toast-action'); }   // an Undo is up
   function hideToast() { clearTimeout(toastTimer); toastEl.hidden = true; }
 
   /* ---------- panel ---------- */
@@ -121,7 +122,7 @@
   function renderShelves() {
     SHELVES.forEach(function (s) {
       var b = $('shelf-' + s);
-      b.setAttribute('aria-pressed', String(s === state.shelf));
+      b.setAttribute('aria-pressed', String(s === state.shelf && !state.tree));
       b.querySelector('.seg-count').textContent = String(BC.store.list(s).length);
     });
   }
@@ -165,8 +166,20 @@
     return li;
   }
 
+  /* The Frameworks tab has a list of its own (tree-ui.js). It is not a shelf: no note lives there. */
+  function setTree(on) {
+    if (state.tree === !!on) return;
+    if (on && state.select) setSelect(false);
+    state.tree = !!on;
+    app.classList.toggle('tree-on', state.tree);
+    listEl.hidden = state.tree; $('tree-list').hidden = !state.tree;
+    $('tab-tree').setAttribute('aria-pressed', String(state.tree));
+    searchEl.placeholder = state.tree ? 'Search your frameworks' : 'Search';
+    if (state.query) { state.query = ''; searchEl.value = ''; }
+  }
   function renderList() {
     renderShelves();
+    if (state.tree) { if (BC.treeUi) BC.treeUi.renderTab(state.query); return; }
     if (SW.drag && SW.drag.mode === 'h') { SW.pending = true; return; }
     SW.pending = false;
     var q = state.query.trim().toLowerCase();
@@ -340,7 +353,8 @@
   document.querySelectorAll('.seg-btn').forEach(function (b) {
     b.addEventListener('click', function () {
       swClose(false);
-      var same = state.shelf === b.getAttribute('data-shelf') && !state.query;
+      var same = state.shelf === b.getAttribute('data-shelf') && !state.query && !state.tree;
+      setTree(false);
       state.shelf = b.getAttribute('data-shelf');
       if (state.query) { state.query = ''; searchEl.value = ''; }
       renderShelves();   /* the tab answers at once; the list pours in behind it */
@@ -1099,6 +1113,7 @@
   function renderMeta() {
     var n = state.current ? BC.store.get(state.current) : null;
     $('editor-meta').textContent = n ? NAMES[n.shelf] : '';
+    if (BC.treeUi) BC.treeUi.noteShown(n);
   }
   function openNote(id, opts) {
     var n = BC.store.get(id);
@@ -1106,6 +1121,7 @@
     if (state.select) setSelect(false);   /* a note opened from "Organize together": picking is over */
     if (state.current && state.current !== id) releaseCurrent();
     if (state.current !== id) resetUndo();
+    setTree(false);
     state.current = id;
     if (n.shelf !== state.shelf && !state.query) state.shelf = n.shelf;
     loadText(n.text);
@@ -1224,6 +1240,7 @@
   var DESC = {
     organize: 'Your words into a script or outline',
     prompter: 'Read it full screen',
+    film: 'Record yourself with your words on screen',
     'copy-claude': 'Copies it for a Claude chat',
     'send-notion': 'Adds it to Notion'
   };
@@ -1303,11 +1320,12 @@
   });
 
   /* ---------- BC.ui ---------- */
-  BC.ui.toast = toast;
+  BC.ui.toast = toast; BC.ui.toastWaits = toastWaits; BC.ui.hideToast = hideToast;
   BC.ui.openPanel = openPanel;
   BC.ui.openNote = function (id) { openNote(id); };
   BC.ui.openShelf = function (shelf) {   /* the list, on that tab, with its rows arriving */
     if (SHELVES.indexOf(shelf) < 0) return;
+    setTree(false);
     state.shelf = shelf;
     if (state.query) { state.query = ''; searchEl.value = ''; }
     if (state.current) closeEditor(); else renderList();
@@ -1315,6 +1333,9 @@
     move('arrive', listEl);
   };
   BC.ui.currentNoteId = function () { return state.current; };
+  BC.ui.isWide = isWide;
+  BC.ui.runAction = function (id) { var a = BC.actions.list().filter(function (x) { return x.id === id; })[0]; if (a) runAction(a); };
+  BC.ui.openTree = function (on) { setTree(on !== false); renderList(); if (state.tree) $('tree-list').scrollTop = 0; };
   BC.ui.flushEditor = flushEditor;
 
   /* ---------- store changes ---------- */
@@ -1381,6 +1402,7 @@
       'The … menu at the top holds the rest:',
       '- Undo takes back your last change to the note you have open.',
       '- Teleprompter runs any note full screen so you can read it to camera.',
+      '- Film records you on this phone with your words on screen. It works in Safari and in the phone app, not inside the Claude app.',
       '- Send to Claude copies a note for a Claude chat. Send to Notion files it in your Notion.',
       '- Move to Outlines, then Scripts, when a note is ready.'
     ];

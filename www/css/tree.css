@@ -1,0 +1,130 @@
+/* Frameworks: the tab, the idea panel, and the strip of ties on a note. Colors and keys come from app.css. */
+
+/* four tabs need smaller names on a phone and in the iPad's narrow column */
+.tabbar.has-tree .seg-name { font-size: 13px; letter-spacing: 0; }
+@media (max-width: 350px), (min-width: 820px) { .tabbar.has-tree .seg-name { font-size: 12px; } }
+.tree-on .new-note, .tree-on .sync-state { display: none; }
+.tree-on #select-toggle { visibility: hidden; width: 0; min-width: 0; padding-left: 0; padding-right: 0; margin-left: 0; margin-right: 0; overflow: hidden; }   /* keeps its height, so the title doesn't jump, and none of its width */
+.tree-on .list-screen::after { display: none; }
+.tree-list { padding-bottom: calc(90px + env(safe-area-inset-bottom)); }
+.tr-row { margin: 0 0 12px; touch-action: auto; will-change: auto; }
+.tr-row .row-meta { gap: 4px 12px; }
+.tr-title, .tr-row .tr-title { white-space: normal; overflow: visible; }
+.tr-short {
+  font-family: var(--font-brand); font-weight: 900; font-style: italic; text-transform: uppercase;
+  font-size: 20px; line-height: 1.15; letter-spacing: .01em;
+}
+.tr-short-big { font-size: 28px; margin: 0; color: var(--gold-text); }
+.tr-phrase { font-size: 15px; line-height: 1.35; }
+.tr-placed { color: var(--quiet); font-style: italic; }
+.tr-kicker { margin: 0; font-size: 13px; font-weight: 700; color: var(--gold-text); }
+.tr-near { margin: 0 0 12px; font-size: 14px; font-weight: 700; color: var(--quiet); }
+.tr-part { margin: 12px 0 0; }
+.tr-foot { margin: 8px 0 0; text-align: center; font-size: 13px; color: var(--quiet); }
+
+/* the one idea to make something from */
+.tr-pick { margin: 0 0 24px; padding: 4px 0 24px; border-bottom: 1px solid var(--hair); }
+.tr-pick-title {
+  display: block; width: 100%; padding: 4px 0 6px; background: none; border: 0; text-align: left;
+  font-weight: 800; font-size: 21px; line-height: 1.25; color: var(--ink); min-height: 44px;
+}
+.tr-quote { margin: 0; font-size: 18px; line-height: 1.5; overflow-wrap: anywhere; }
+.tr-acts { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0 0; }
+.tr-acts .gold-btn { flex: 1 1 auto; }
+.tr-more {
+  display: block; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 0; background: none; border: 0;
+  font-weight: 700; font-size: 15px; color: var(--gold-text);
+}
+.tr-more-in { width: auto; text-align: left; margin: 0; }
+
+/* one idea */
+.tr-body { max-width: 640px; margin: 0 auto; }
+.tr-back { background: none; border: 0; min-height: 44px; padding: 0 12px 0 0; margin: -8px 0 4px; font-weight: 600; font-size: 16px; color: var(--gold-text); }
+.tr-up {
+  display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 8px; width: 100%; min-height: 44px; padding: 8px 0; margin: 0 0 4px;
+  background: none; border: 0; text-align: left; font-size: 15px;
+}
+.tr-up-name { font-weight: 700; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+.tr-name { margin: 0 0 14px; font-size: 24px; line-height: 1.25; font-weight: 800; }
+.tr-says { margin: 4px 0 10px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+.tr-said { margin: 0 0 20px; }
+.tr-said .tr-quote + .tr-row { margin-top: 12px; }
+.tr-from { margin: 6px 0 0; font-size: 14px; line-height: 1.4; color: var(--quiet); }
+.tr-from::first-letter { text-transform: uppercase; }
+.tr-put { margin-top: 10px; }
+.tr-flags { margin: 0 0 4px; }
+.tr-flag { margin: 0 0 8px; font-size: 15px; line-height: 1.4; }
+.tr-flag strong { color: var(--gold-text); }
+.tr-head { margin: 26px 0 10px; font-size: 16px; font-weight: 800; }
+.tr-fold {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; min-height: 52px; padding: 0;
+  background: none; border: 0; border-top: 1px solid var(--hair); text-align: left; font-weight: 700; font-size: 16px;
+}
+.tr-mark { flex: 0 0 auto; width: 9px; height: 9px; margin-right: 4px; border: solid var(--quiet); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+.tr-fold[aria-expanded="true"] .tr-mark { transform: rotate(-135deg) translate(-2px, -2px); }
+.tr-in { padding: 0 0 12px; }
+.tr-body .tr-acts + .tr-fold { margin-top: 26px; }
+.tr-again { width: 100%; margin: 0 0 12px; }
+.tr-hits { margin-top: 14px; }
+
+/* starting a piece */
+.tr-choose { display: flex; flex-wrap: wrap; gap: 10px; }
+.tr-choice {
+  min-height: 44px; padding: 0 14px; border: 0; border-radius: 4px; background: var(--key); font-weight: 600; font-size: 15px;
+  box-shadow: inset 0 0 0 1px var(--edge);
+}
+.tr-choice[aria-checked="true"] { background: var(--on); color: var(--on-ink); box-shadow: none; }
+.tr-box { flex: 0 0 22px; height: 22px; border: 2px solid var(--quiet); border-radius: 4px; position: relative; }
+.tr-tick.is-on .tr-box { background: var(--gold); border-color: var(--gold); }
+.tr-tick.is-on .tr-box::after { content: ''; position: absolute; left: 6px; top: 2px; width: 5px; height: 10px; border: solid var(--navy); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.tr-go { position: sticky; z-index: 1; bottom: calc(-24px - env(safe-area-inset-bottom)); margin: 14px 0 0; padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); background: var(--ground); }
+.tr-go button:disabled { opacity: .45; }
+
+/* ---------- the strip on a note: his ties scroll, the two buttons stay put ---------- */
+.tie-strip { flex: 0 0 auto; display: flex; align-items: center; gap: 4px; min-height: 48px; padding: 2px 6px 2px 16px; white-space: nowrap; }
+.tie-chips {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
+  overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+}
+.tie-chips::-webkit-scrollbar { display: none; }
+.tie-chips::after { content: ''; flex: 0 0 14px; height: 1px; }   /* the last one clears the fade */
+.app.kb-up .tie-strip { display: none; }
+.tie-strip button { flex: 0 0 auto; background: none; border: 0; min-height: 44px; font-size: 14px; font-weight: 700; }
+.tie-strip .tie-ask { padding: 0; color: var(--gold-text); }
+.tie-say, .tie-for { flex: 0 0 auto; font-size: 14px; color: var(--quiet); }
+.tie-chip { flex: 0 0 auto; display: inline-flex; align-items: center; height: 34px; border-radius: 4px; background: var(--panel); box-shadow: inset 0 0 0 1px var(--edge); }
+.tie-chip .tie-name { padding: 0 0 0 12px; color: var(--ink); max-width: clamp(100px, calc(100vw - 225px), 260px); overflow: hidden; text-overflow: ellipsis; }
+.tie-chip .tie-x { width: 44px; padding: 0; font-size: 18px; font-weight: 400; color: var(--quiet); }
+.tie-strip .tie-add { padding: 0 8px; color: var(--gold-text); }
+.tie-strip .tie-plus { min-width: 44px; font-size: 22px; font-weight: 400; }
+@media (min-width: 820px) {
+  .tie-strip { padding-left: max(28px, calc((100% - 760px) / 2)); padding-right: max(18px, calc((100% - 760px) / 2 - 10px)); }
+}
+
+/* ---------- ideas out of a call, a text or a screenshot (finds-ui.js) ---------- */
+.fi-top { box-shadow: 0 0 0 2px var(--gold); }
+.fi-way { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin: 0 0 12px; position: relative; overflow: hidden; }
+.fi-file { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 0; }
+.fi-way:focus-within { outline: 3px solid var(--gold); outline-offset: 2px; }
+.fi-text { display: block; width: 100%; height: auto; min-height: 132px; padding: 12px 14px; font-size: 17px; line-height: 1.45; resize: vertical; }
+.fi-hint { min-height: 20px; }
+.fi-bad { color: var(--gold-text); font-weight: 700; }
+.fi-count { float: right; font-weight: 600; color: var(--quiet); }
+.fi-bar { height: 4px; margin: 0 0 20px; border-radius: 2px; background: var(--hair); overflow: hidden; }
+.fi-bar::after { content: ''; display: block; width: 35%; height: 100%; background: var(--gold); animation: fi-go 1.6s ease-in-out infinite alternate; }
+@keyframes fi-go { from { transform: translateX(-20%); } to { transform: translateX(205%); } }
+@media (prefers-reduced-motion: reduce) { .fi-bar::after { animation: none; width: 100%; opacity: .5; } }
+.fi-link { display: inline; padding: 10px 0; background: none; border: 0; font: inherit; font-weight: 700; color: var(--gold-text); }
+.fi-word { display: inline-block; min-width: 30px; margin: 0; padding: 8px 4px; text-align: center; background: none; border: 0; font: inherit; color: inherit; text-decoration: underline dotted; text-decoration-color: var(--quiet); text-underline-offset: 5px; }
+.fi-word.is-off { color: var(--quiet); font-style: italic; }
+.fi-turn { margin: 0 0 12px; font-size: 15px; line-height: 1.45; }
+.fi-tools { display: flex; flex-wrap: wrap; gap: 0 24px; margin: 0; }
+.tr-body .tr-kicker:has(.fi-count) { margin-bottom: 8px; }
+/* Keep and Skip stay in one place from card to card */
+.fi-card { display: flex; flex-direction: column; min-height: calc(100% + 24px + env(safe-area-inset-bottom)); margin-bottom: calc(-24px - env(safe-area-inset-bottom)); }
+.tr-acts .fi-third { flex: 1 0 100%; }
+.fi-card > .tr-go { margin-top: auto; }
+.fi-card > .tr-back, .fi-card > .tr-more { align-self: flex-start; }
+.fi-card .tr-kicker:focus, .fi-done:focus { outline: none; }
+.fi-about { margin: 0 0 4px; }

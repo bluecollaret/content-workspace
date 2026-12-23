@@ -31,12 +31,15 @@
   /* ---------- util ---------- */
   var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  var LABEL_ONLY = /^(?:#{1,3}\s+(?:hook|intro|middle|end|cta)|\[(?:[^\[\]]*: )?still to write\]|bridge: still to write)$/i;
   BC.util = {
     title: function (note) {
       var text = note && typeof note.text === 'string' ? note.text : (typeof note === 'string' ? note : '');
       var lines = text.split(/\r?\n/);
       for (var i = 0; i < lines.length; i++) {
         var t = lines[i].trim();
+        // "# Hook" and "[Hook: still to write]" are the app's own marks: the name is the first line of his under them
+        if (t && LABEL_ONLY.test(t) && lines.slice(i + 1).some(function (x) { return x.trim() && !LABEL_ONLY.test(x.trim()); })) continue;
         if (t) {
           t = t.replace(/^#+\s+/, '').trim() || t;
           return t.length > 80 ? t.slice(0, 80) : t;

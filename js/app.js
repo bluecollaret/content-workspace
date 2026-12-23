@@ -407,11 +407,15 @@
   function setStyle(el, s, i) {
     el.setAttribute('data-s', s);
     el.setAttribute('data-i', String(L.isList(s) ? (i || 0) : 0));
+    el.removeAttribute('data-typed');
   }
-  function makeLine(s, i, t) {
+  /* the number he typed himself, so a countdown (3, 2, 1) stays one */
+  function typedOf(el) { return parseInt(el.getAttribute('data-typed'), 10) || undefined; }
+  function makeLine(s, i, t, n) {
     var d = document.createElement('div');
     d.className = 'ln';
     setStyle(d, s || 'body', i || 0);
+    if (n) d.setAttribute('data-typed', String(n));
     if (t) d.appendChild(document.createTextNode(t)); else d.appendChild(document.createElement('br'));
     return d;
   }
@@ -430,18 +434,18 @@
     return cleanText(out);
   }
   function model() {
-    return lineEls().map(function (el) { return { s: styleOf(el), i: indentOf(el), t: lineText(el, false) }; });
+    return lineEls().map(function (el) { return { s: styleOf(el), i: indentOf(el), t: lineText(el, false), n: typedOf(el) }; });
   }
   function getText() { return L.serialize(model()); }
   function setText(text) {
     clear(editor);
-    L.parse(text).forEach(function (l) { editor.appendChild(makeLine(l.s, l.i, l.t)); });
+    L.parse(text).forEach(function (l) { editor.appendChild(makeLine(l.s, l.i, l.t, l.n)); });
     if (!editor.firstChild) editor.appendChild(makeLine('body', 0, ''));
     afterStructure();
   }
   function renumber() {
     var els = lineEls();
-    var nums = L.numbering(els.map(function (el) { return { s: styleOf(el), i: indentOf(el) }; }));
+    var nums = L.numbering(els.map(function (el) { return { s: styleOf(el), i: indentOf(el), t: lineText(el, false), n: typedOf(el) }; }));
     els.forEach(function (el, k) {
       if (nums[k]) { if (el.getAttribute('data-n') !== String(nums[k])) el.setAttribute('data-n', String(nums[k])); }
       else if (el.hasAttribute('data-n')) el.removeAttribute('data-n');
@@ -625,7 +629,7 @@
   function doEnter() {
     var s = selInfo();
     if (!s) return false;
-    var el = s.aEl, cur = { s: styleOf(el), i: indentOf(el) };
+    var el = s.aEl, cur = { s: styleOf(el), i: indentOf(el) }, typed = el.getAttribute('data-typed');
     if (s.collapsed) {
       var full = lineText(el, true);
       var r = L.onReturn(cur, !full.trim(), full.slice(s.aOff).length === 0 ? true : false);
@@ -646,7 +650,7 @@
     if (now) {
       var nEl = now.aEl, prev = nEl.previousElementSibling;
       setStyle(nEl, rule.s, rule.i);
-      if (prev && isLineEl(prev)) setStyle(prev, cur.s, cur.i);
+      if (prev && isLineEl(prev)) { setStyle(prev, cur.s, cur.i); if (typed) prev.setAttribute('data-typed', typed); }
     }
     afterStructure(); scheduleSave(); caretIntoView();
     return true;
@@ -661,8 +665,18 @@
   }
   function doShortcut() {
     var s = selInfo();
-    if (!s || !s.collapsed || styleOf(s.aEl) !== 'body') return false;
-    var before = lineText(s.aEl, true).slice(0, s.aOff);
+    if (!s || !s.collapsed) return false;
+    var before = lineText(s.aEl, true).slice(0, s.aOff), count = typedOf(s.aEl) && before.match(/^\d{1,3}([.)]) $/);
+    if (styleOf(s.aEl) === 'number' && count) {   // "3. " became a list, then "2. ": he is counting down on one line, so it is plain text again
+      var first = typedOf(s.aEl) + count[1] + ' ';
+      setStyle(s.aEl, 'body', 0);
+      setCaret(s.a, 0);
+      exec('insertText', first); normalize();
+      setCaret(s.a, first.length + before.length);
+      afterStructure(); scheduleSave();
+      return true;
+    }
+    if (styleOf(s.aEl) !== 'body') return false;
     var r = L.shortcut(before);
     if (!r) return false;
     var el = s.aEl, idx = s.a;
@@ -670,6 +684,7 @@
     if (!exec('delete')) { var t = lineText(el, false); clear(el); el.appendChild(t.slice(s.aOff) ? document.createTextNode(t.slice(s.aOff)) : document.createElement('br')); }
     normalize();
     setStyle(lineEls()[idx] || el, r.s, r.i);
+    if (r.s === 'number' && lineEls()[idx]) lineEls()[idx].setAttribute('data-typed', parseInt(before, 10));   // the number he typed
     setCaret(idx, 0);
     afterStructure(); scheduleSave();
     return true;
@@ -1088,6 +1103,7 @@
   function openNote(id, opts) {
     var n = BC.store.get(id);
     if (!n || n.deleted) return;
+    if (state.select) setSelect(false);   /* a note opened from "Organize together": picking is over */
     if (state.current && state.current !== id) releaseCurrent();
     if (state.current !== id) resetUndo();
     state.current = id;
@@ -1206,7 +1222,7 @@
 
   /* ---------- More menu: every action, each with a one-line description ---------- */
   var DESC = {
-    organize: 'Claude reorders your words',
+    organize: 'Your words into a script or outline',
     prompter: 'Read it full screen',
     'copy-claude': 'Copies it for a Claude chat',
     'send-notion': 'Adds it to Notion'
@@ -1239,6 +1255,8 @@
     actionsFor(n).forEach(function (a) {
       menuItem('action-' + a.id, a.label || a.id, a.description || DESC[a.id] || '', '', function () { runAction(a); });
     });
+    var from = n.origin && n.origin.ids && BC.store.get(n.origin.ids[0]);
+    if (from && !from.deleted) menuItem('open-original', 'Open the original', 'The note this was made from', '', function () { openNote(from.id); });
     if (FWD[n.shelf]) menuItem('move-forward', 'Move to ' + NAMES[FWD[n.shelf]], 'Sends it to that tab', '', function () { moveTo(FWD[n.shelf]); });
     if (BACK[n.shelf]) menuItem('move-back', 'Move to ' + NAMES[BACK[n.shelf]], 'Sends it to that tab', '', function () { moveTo(BACK[n.shelf]); });
     menuItem('delete-note', 'Delete', '', 'danger', deleteCurrent);
@@ -1267,6 +1285,13 @@
   });
 
   BC.actions.on(function () { refreshMenu(); renderSelectBar(); });
+
+  /* ---------- Organize, right on the note ---------- */
+  $('editor-organize').addEventListener('click', function () {
+    closeMenu();
+    var a = BC.actions.list().filter(function (x) { return x.id === 'organize'; })[0];
+    if (a) runAction(a);
+  });
 
   /* ---------- new note ---------- */
   $('new-note').addEventListener('click', function () {
@@ -1352,9 +1377,9 @@
       'Tap New note and start typing, or tap the mic and talk. It saves itself.',
       '- Aa above the keyboard sets a title, heading or list.',
       '- Swipe a line right to make it a sub-bullet, left to undo it.',
+      '- Organize turns the note into a script, an outline or several videos. Claude moves your own words and adds only labels. It never writes your script.',
       'The … menu at the top holds the rest:',
       '- Undo takes back your last change to the note you have open.',
-      '- Organize: Claude puts your own words in order and adds only section labels. It never writes your script.',
       '- Teleprompter runs any note full screen so you can read it to camera.',
       '- Send to Claude copies a note for a Claude chat. Send to Notion files it in your Notion.',
       '- Move to Outlines, then Scripts, when a note is ready.'

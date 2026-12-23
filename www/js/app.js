@@ -1094,7 +1094,7 @@
   function showEditorBody(on) {
     $('editor-body').hidden = !on;
     $('editor-empty').hidden = on;
-    moreBtn.hidden = !on;
+    moreBtn.hidden = $('editor-organize').hidden = !on;
   }
   function renderMeta() {
     var n = state.current ? BC.store.get(state.current) : null;

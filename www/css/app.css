@@ -232,7 +232,7 @@ textarea:focus, [contenteditable]:focus { outline: none; }
   min-height: 48px; background: var(--ground); flex: 0 0 auto;
 }
 .editor-organize { padding: 0 13px; min-height: 44px; font-size: 15px; }
-.app.editing .editor-organize { display: none; }   /* while typing, Done has this spot */
+.app.editing .editor-organize, .editor-organize[hidden] { display: none; }   /* while typing, Done has this spot */
 @media (max-width: 359.98px) { .editor-top .editor-meta { display: none; } .editor-top .editor-organize { margin-left: auto; } }
 .back-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 10px 0 8px;
